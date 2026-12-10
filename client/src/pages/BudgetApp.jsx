@@ -358,6 +358,7 @@ const BudgetApp = ({ token, onLogout, username, avatar }) => {
 
                         {currentView === 'settings' && (
                             <SettingsView
+                                token={token}
                                 isDark={isDarkMode}
                                 budgets={data.budgets}
                                 categories={data.categories}

@@ -8,24 +8,96 @@ const app = new Hono().basePath('/api');
 // Enable CORS
 app.use('*', cors());
 
-// JWT Authentication Middleware
-const auth = async (c, next) => {
+// ==========================================
+// 認證 Middleware
+// - auth: 接受登入 JWT 或個人 API Token (PAT, mt_pat_ 開頭)
+// - jwtAuth: 只接受登入 JWT (token 管理、刪除帳號、payment 等敏感操作)
+// JWT_SECRET 未設定時 fail closed，絕不使用任何寫死的 fallback secret。
+// ==========================================
+const PAT_PREFIX = 'mt_pat_';
+
+const sha256Hex = async (text) => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+
+// 確保 D1 具有 api_tokens 表 (沿用 ensurePaymentSchema 的 lazy 建立慣例)
+async function ensureApiTokensSchema(db) {
+    await db.prepare(`
+        CREATE TABLE IF NOT EXISTS api_tokens (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            prefix TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_used_at TIMESTAMP NULL,
+            revoked_at TIMESTAMP NULL
+        )
+    `).run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_api_tokens_user_id ON api_tokens(user_id)').run();
+}
+
+const verifyJwt = async (c, token) => {
+    const secret = c.env.JWT_SECRET;
+    if (!secret) return { error: 'misconfigured' };
+    try {
+        const payload = await verify(token, secret, 'HS256');
+        return { payload };
+    } catch {
+        return { error: 'invalid' };
+    }
+};
+
+const makeAuth = ({ allowPat }) => async (c, next) => {
     const authHeader = c.req.header('Authorization');
     if (!authHeader) return c.json({ error: '未授權', code: 'UNAUTHORIZED' }, 401);
-    
-    let payload;
-    try {
-        const token = authHeader.replace('Bearer ', '').trim();
-        const secret = c.env.JWT_SECRET || 'thisismysecretkey123456';
-        payload = await verify(token, secret, 'HS256');
-    } catch {
+
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+
+    if (token.startsWith(PAT_PREFIX)) {
+        if (!allowPat) {
+            return c.json({ error: '此操作僅接受登入憑證，不接受 API Token', code: 'PAT_NOT_ALLOWED' }, 403);
+        }
+        try {
+            const db = c.env.DB;
+            await ensureApiTokensSchema(db);
+            const tokenHash = await sha256Hex(token);
+            const row = await db.prepare(
+                'SELECT t.id, t.user_id, t.revoked_at, u.email FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?'
+            ).bind(tokenHash).first();
+            if (!row || row.revoked_at) {
+                return c.json({ error: 'Token 無效或已撤銷', code: 'INVALID_TOKEN' }, 401);
+            }
+            try {
+                await db.prepare('UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?').bind(row.id).run();
+            } catch {}
+            c.set('userId', row.user_id);
+            c.set('userEmail', row.email || null);
+            c.set('authType', 'pat');
+        } catch (err) {
+            return c.json({ error: 'Token 驗證失敗: ' + err.message, code: 'INVALID_TOKEN' }, 401);
+        }
+        await next();
+        return;
+    }
+
+    const { payload, error } = await verifyJwt(c, token);
+    if (error === 'misconfigured') {
+        return c.json({ error: '伺服器未設定 JWT_SECRET', code: 'SERVER_MISCONFIGURED' }, 500);
+    }
+    if (error || !payload) {
         return c.json({ error: 'Token 無效或過期', code: 'INVALID_TOKEN' }, 401);
     }
 
     c.set('userId', payload.id || payload.userId);
     c.set('userEmail', payload.email);
+    c.set('authType', 'jwt');
     await next();
 };
+
+const auth = makeAuth({ allowPat: true });
+const jwtAuth = makeAuth({ allowPat: false });
 
 // ==========================================
 // 會員方案與付費身份同步輔助函式
@@ -70,6 +142,9 @@ const checkUserIsPro = (user) => {
 // ==========================================
 app.post('/auth/google', async (c) => {
     try {
+        if (!c.env.JWT_SECRET) {
+            return c.json({ error: '伺服器未設定 JWT_SECRET', code: 'SERVER_MISCONFIGURED' }, 500);
+        }
         const { credential } = await c.req.json();
         if (!credential) return c.json({ error: '缺少 Google 憑證', code: 'MISSING_CREDENTIAL' }, 400);
 
@@ -102,7 +177,7 @@ app.post('/auth/google', async (c) => {
         // 若為伺服器環境變數指定之特權帳號，確保 D1 資料庫紀錄為合法 pro_lifetime
         await ensureUserProStatus(db, c.env, userId, email);
 
-        const secret = c.env.JWT_SECRET || 'thisismysecretkey123456';
+        const secret = c.env.JWT_SECRET;
         const token = await sign({ id: userId, email }, secret, 'HS256');
         return c.json({ token, email, name, avatar, code: 'LOGIN_SUCCESS' });
     } catch (err) {
@@ -113,13 +188,15 @@ app.post('/auth/google', async (c) => {
 // ==========================================
 // 1.1 刪除帳號 (/api/auth/delete)
 // ==========================================
-app.on(['PUT', 'DELETE'], '/auth/delete', auth, async (c) => {
+app.on(['PUT', 'DELETE'], '/auth/delete', jwtAuth, async (c) => {
     try {
         const userId = c.get('userId');
         const db = c.env.DB;
+        await ensureApiTokensSchema(db);
 
-        // 原子性刪除該用戶的所有記帳、分類、預算、定期交易與帳號本身
+        // 原子性刪除該用戶的所有記帳、分類、預算、定期交易、API Token 與帳號本身
         await db.batch([
+            db.prepare('DELETE FROM api_tokens WHERE user_id = ?').bind(userId),
             db.prepare('DELETE FROM expenses WHERE user_id = ?').bind(userId),
             db.prepare('DELETE FROM categories WHERE user_id = ?').bind(userId),
             db.prepare('DELETE FROM budgets WHERE user_id = ?').bind(userId),
@@ -130,6 +207,86 @@ app.on(['PUT', 'DELETE'], '/auth/delete', auth, async (c) => {
         return c.json({ success: true, code: 'ACCOUNT_DELETED', message: '帳號及所有關聯資料已徹底刪除' });
     } catch (err) {
         return c.json({ error: '刪除帳號失敗: ' + err.message, code: 'ACCOUNT_DELETE_FAILED' }, 500);
+    }
+});
+
+// ==========================================
+// 1.2 個人 API Token 管理 (/api/api-tokens)
+// 僅接受登入 JWT；明文只在建立時回傳一次，伺服器只存 SHA-256 雜湊。
+// ==========================================
+const MAX_ACTIVE_API_TOKENS = 10;
+
+app.post('/api-tokens', jwtAuth, async (c) => {
+    try {
+        const userId = c.get('userId');
+        const db = c.env.DB;
+        await ensureApiTokensSchema(db);
+
+        const body = await c.req.json().catch(() => ({}));
+        const name = String(body.name || 'API Token').trim().slice(0, 100) || 'API Token';
+
+        const active = await db.prepare(
+            'SELECT COUNT(*) AS count FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL'
+        ).bind(userId).first();
+        if ((active?.count || 0) >= MAX_ACTIVE_API_TOKENS) {
+            return c.json({ error: `最多只能建立 ${MAX_ACTIVE_API_TOKENS} 個有效 Token，請先撤銷舊的`, code: 'API_TOKEN_LIMIT' }, 400);
+        }
+
+        const randomBytes = crypto.getRandomValues(new Uint8Array(32));
+        const randomPart = btoa(String.fromCharCode(...randomBytes))
+            .replace(/\+/g, '-')
+            .replace(/\//g, '_')
+            .replace(/=+$/, '');
+        const token = PAT_PREFIX + randomPart;
+        const id = crypto.randomUUID();
+        const prefix = token.slice(0, 14);
+
+        await db.prepare(
+            'INSERT INTO api_tokens (id, user_id, name, token_hash, prefix) VALUES (?, ?, ?, ?, ?)'
+        ).bind(id, userId, name, await sha256Hex(token), prefix).run();
+
+        const created = await db.prepare(
+            'SELECT id, name, prefix, created_at, last_used_at, revoked_at FROM api_tokens WHERE id = ?'
+        ).bind(id).first();
+
+        return c.json({ ...created, token, code: 'API_TOKEN_CREATED' }, 201);
+    } catch (err) {
+        return c.json({ error: '建立 API Token 失敗: ' + err.message, code: 'API_TOKEN_CREATE_FAILED' }, 500);
+    }
+});
+
+app.get('/api-tokens', jwtAuth, async (c) => {
+    try {
+        const userId = c.get('userId');
+        const db = c.env.DB;
+        await ensureApiTokensSchema(db);
+
+        const { results } = await db.prepare(
+            'SELECT id, name, prefix, created_at, last_used_at, revoked_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC'
+        ).bind(userId).all();
+
+        return c.json({ tokens: results || [], code: 'API_TOKENS_LISTED' });
+    } catch (err) {
+        return c.json({ error: '讀取 API Token 失敗: ' + err.message, code: 'API_TOKEN_LIST_FAILED' }, 500);
+    }
+});
+
+app.delete('/api-tokens/:id', jwtAuth, async (c) => {
+    try {
+        const userId = c.get('userId');
+        const db = c.env.DB;
+        await ensureApiTokensSchema(db);
+
+        const result = await db.prepare(
+            'UPDATE api_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND revoked_at IS NULL'
+        ).bind(c.req.param('id'), userId).run();
+
+        if (!result.meta?.changes) {
+            return c.json({ error: '找不到此 Token 或已撤銷', code: 'API_TOKEN_NOT_FOUND' }, 404);
+        }
+        return c.json({ success: true, code: 'API_TOKEN_REVOKED', message: 'API Token 已撤銷' });
+    } catch (err) {
+        return c.json({ error: '撤銷 API Token 失敗: ' + err.message, code: 'API_TOKEN_REVOKE_FAILED' }, 500);
     }
 });
 
@@ -714,7 +871,7 @@ async function ensurePaymentSchema(db) {
 }
 
 // 9.1 查詢用戶當前付費狀態 (/api/payment/status)
-app.get('/payment/status', auth, async (c) => {
+app.get('/payment/status', jwtAuth, async (c) => {
     try {
         const userId = c.get('userId');
         const userEmail = c.get('userEmail');
@@ -753,7 +910,7 @@ app.get('/payment/status', auth, async (c) => {
 });
 
 // 9.1.1 測試模式：模擬切換方案狀態 (/api/payment/simulate-upgrade)
-app.post('/payment/simulate-upgrade', auth, async (c) => {
+app.post('/payment/simulate-upgrade', jwtAuth, async (c) => {
     try {
         const userId = c.get('userId');
         const body = await c.req.json().catch(() => ({}));
@@ -795,7 +952,7 @@ app.post('/payment/simulate-upgrade', auth, async (c) => {
 });
 
 // 9.1.2 取消訂閱 (/api/payment/cancel - 聯動金流模組與資料庫)
-app.post('/payment/cancel', auth, async (c) => {
+app.post('/payment/cancel', jwtAuth, async (c) => {
     try {
         const userId = c.get('userId');
         const db = c.env.DB;
