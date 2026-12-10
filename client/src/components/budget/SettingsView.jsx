@@ -14,17 +14,12 @@ import {
     Lock,
     Globe,
     Sliders,
-    KeyRound,
-    Copy,
-    Plus,
 } from 'lucide-react';
 import { getCalcUrl } from '../../utils/calcUrl';
 import { usePlan } from '../../context/PlanContext';
 import { useTranslation, LanguageToggle } from '../../i18n';
-import { API_URL } from '../../config';
 
 const SettingsView = ({
-    token,
     isDark,
     budgets,
     categories = [],
@@ -47,84 +42,6 @@ const SettingsView = ({
     const [deletingCategory, setDeletingCategory] = useState(null);
     const [showSavedToast, setShowSavedToast] = useState(false);
     const fileInputRef = useRef(null);
-
-    // 個人 API Token 狀態
-    const [apiTokens, setApiTokens] = useState([]);
-    const [newTokenName, setNewTokenName] = useState('');
-    const [createdToken, setCreatedToken] = useState(null);
-    const [tokensLoading, setTokensLoading] = useState(false);
-    const [tokenError, setTokenError] = useState('');
-    const [tokenCopied, setTokenCopied] = useState(false);
-    const [revokingTokenId, setRevokingTokenId] = useState(null);
-
-    const apiTokensRequest = async (endpoint, options = {}) => {
-        const res = await fetch(`${API_URL}${endpoint}`, {
-            ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-                ...options.headers,
-            },
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || t('settings.apiTokenError'));
-        return data;
-    };
-
-    const loadApiTokens = async () => {
-        if (!token) return;
-        try {
-            const data = await apiTokensRequest('/api-tokens');
-            setApiTokens(data.tokens || []);
-        } catch (err) {
-            setTokenError(err.message);
-        }
-    };
-
-    useEffect(() => {
-        loadApiTokens();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [token]);
-
-    const handleCreateApiToken = async () => {
-        setTokensLoading(true);
-        setTokenError('');
-        setTokenCopied(false);
-        try {
-            const data = await apiTokensRequest('/api-tokens', {
-                method: 'POST',
-                body: JSON.stringify({ name: newTokenName.trim() || 'API Token' }),
-            });
-            setCreatedToken(data.token);
-            setNewTokenName('');
-            await loadApiTokens();
-        } catch (err) {
-            setTokenError(err.message);
-        } finally {
-            setTokensLoading(false);
-        }
-    };
-
-    const handleCopyApiToken = async () => {
-        if (!createdToken) return;
-        try {
-            await navigator.clipboard.writeText(createdToken);
-            setTokenCopied(true);
-        } catch {
-            setTokenError(t('settings.apiTokenCopyFailed'));
-        }
-    };
-
-    const handleRevokeApiToken = async (id) => {
-        setTokenError('');
-        try {
-            await apiTokensRequest(`/api-tokens/${id}`, { method: 'DELETE' });
-            setRevokingTokenId(null);
-            await loadApiTokens();
-        } catch (err) {
-            setTokenError(err.message);
-        }
-    };
 
     // Initialize local state when data is loaded
     useEffect(() => {
@@ -593,126 +510,7 @@ const SettingsView = ({
                 </div>
             </div>
 
-            {/* 5. 個人 API Token */}
-            <div className={`p-5 rounded-2xl border shadow-sm space-y-4 ${
-                isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'
-            }`}>
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        <KeyRound className="w-4 h-4 text-blue-500" />
-                        <h3 className="font-bold text-sm">{t('settings.apiTokens')}</h3>
-                    </div>
-                    <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-                        {t('settings.apiTokensDesc')}
-                    </p>
-                </div>
-
-                <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                        type="text"
-                        value={newTokenName}
-                        onChange={(e) => setNewTokenName(e.target.value)}
-                        placeholder={t('settings.apiTokenNamePlaceholder')}
-                        maxLength={100}
-                        className={`flex-1 py-2 px-3 rounded-xl text-xs border outline-none ${
-                            isDark ? 'bg-slate-700 border-slate-600 text-slate-100' : 'bg-gray-50 border-gray-200 text-gray-800'
-                        }`}
-                    />
-                    <button
-                        onClick={handleCreateApiToken}
-                        disabled={tokensLoading || !token}
-                        className="py-2 px-4 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white flex items-center justify-center gap-1.5 transition-colors active:scale-[0.97] cursor-pointer"
-                    >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>{t('settings.apiTokenCreate')}</span>
-                    </button>
-                </div>
-
-                {createdToken && (
-                    <div className={`p-3 rounded-xl border space-y-2 ${
-                        isDark ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-200'
-                    }`}>
-                        <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                            {t('settings.apiTokenShownOnce')}
-                        </p>
-                        <div className="flex items-center gap-2">
-                            <code className={`flex-1 text-[11px] break-all px-2 py-1.5 rounded-lg ${
-                                isDark ? 'bg-slate-900 text-slate-100' : 'bg-white text-gray-800'
-                            }`}>
-                                {createdToken}
-                            </code>
-                            <button
-                                onClick={handleCopyApiToken}
-                                className={`py-2 px-3 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition-colors active:scale-[0.97] cursor-pointer ${
-                                    isDark ? 'border-slate-600 hover:bg-slate-700 text-slate-200' : 'border-gray-200 hover:bg-gray-100 text-gray-700'
-                                }`}
-                            >
-                                {tokenCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                                <span>{tokenCopied ? t('settings.apiTokenCopied') : t('settings.apiTokenCopy')}</span>
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {tokenError && <p className="text-[11px] text-red-500">{tokenError}</p>}
-
-                {apiTokens.length === 0 ? (
-                    <p className={`text-xs ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>{t('settings.apiTokenEmpty')}</p>
-                ) : (
-                    <ul className="space-y-2">
-                        {apiTokens.map((item) => (
-                            <li
-                                key={item.id}
-                                className={`flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-xl border ${
-                                    isDark ? 'border-slate-700' : 'border-gray-200'
-                                } ${item.revoked_at ? 'opacity-50' : ''}`}
-                            >
-                                <div className="flex-1 space-y-0.5">
-                                    <p className="text-xs font-semibold">
-                                        {item.name}
-                                        <code className={`ml-2 text-[11px] font-normal ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-                                            {item.prefix}…
-                                        </code>
-                                    </p>
-                                    <p className={`text-[11px] ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>
-                                        {t('settings.apiTokenCreatedAt')}: {item.created_at}
-                                        {item.last_used_at ? ` · ${t('settings.apiTokenLastUsed')}: ${item.last_used_at}` : ''}
-                                        {item.revoked_at ? ` · ${t('settings.apiTokenRevoked')}` : ''}
-                                    </p>
-                                </div>
-                                {!item.revoked_at &&
-                                    (revokingTokenId === item.id ? (
-                                        <div className="flex items-center gap-1.5">
-                                            <button
-                                                onClick={() => handleRevokeApiToken(item.id)}
-                                                className="px-3 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold active:scale-[0.97] transition-colors cursor-pointer"
-                                            >
-                                                {t('common.confirm')}
-                                            </button>
-                                            <button
-                                                onClick={() => setRevokingTokenId(null)}
-                                                className={`px-2.5 py-2 border rounded-xl text-xs active:scale-[0.97] transition-colors cursor-pointer ${
-                                                    isDark ? 'border-slate-600 text-slate-300 hover:bg-slate-700' : 'border-gray-300 text-gray-600 hover:bg-gray-100'
-                                                }`}
-                                            >
-                                                {t('common.cancel')}
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <button
-                                            onClick={() => setRevokingTokenId(item.id)}
-                                            className="py-2 px-3 text-xs text-red-500/80 hover:text-red-600 hover:bg-red-500/10 rounded-xl transition-colors active:scale-[0.97] cursor-pointer"
-                                        >
-                                            {t('settings.apiTokenRevoke')}
-                                        </button>
-                                    ))}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </div>
-
-            {/* 6. 登出 與 刪除帳號 Block (與前三塊卡片等寬) */}
+            {/* 5. 登出 與 刪除帳號 Block (與前三塊卡片等寬) */}
             <div className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between sm:flex-row sm:items-center gap-4 ${
                 isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'
             }`}>
