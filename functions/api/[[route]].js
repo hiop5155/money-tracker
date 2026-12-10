@@ -13,10 +13,14 @@ const auth = async (c, next) => {
     const authHeader = c.req.header('Authorization');
     if (!authHeader) return c.json({ error: '未授權', code: 'UNAUTHORIZED' }, 401);
     
+    if (!c.env.JWT_SECRET) {
+        return c.json({ error: 'JWT_SECRET is not configured on the server', code: 'SERVER_MISCONFIGURED' }, 500);
+    }
+
     let payload;
     try {
         const token = authHeader.replace('Bearer ', '').trim();
-        const secret = c.env.JWT_SECRET || 'thisismysecretkey123456';
+        const secret = c.env.JWT_SECRET;
         payload = await verify(token, secret, 'HS256');
     } catch {
         return c.json({ error: 'Token 無效或過期', code: 'INVALID_TOKEN' }, 401);
@@ -70,6 +74,9 @@ const checkUserIsPro = (user) => {
 // ==========================================
 app.post('/auth/google', async (c) => {
     try {
+        if (!c.env.JWT_SECRET) {
+            return c.json({ error: 'JWT_SECRET is not configured on the server', code: 'SERVER_MISCONFIGURED' }, 500);
+        }
         const { credential } = await c.req.json();
         if (!credential) return c.json({ error: '缺少 Google 憑證', code: 'MISSING_CREDENTIAL' }, 400);
 
@@ -102,7 +109,7 @@ app.post('/auth/google', async (c) => {
         // 若為伺服器環境變數指定之特權帳號，確保 D1 資料庫紀錄為合法 pro_lifetime
         await ensureUserProStatus(db, c.env, userId, email);
 
-        const secret = c.env.JWT_SECRET || 'thisismysecretkey123456';
+        const secret = c.env.JWT_SECRET;
         const token = await sign({ id: userId, email }, secret, 'HS256');
         return c.json({ token, email, name, avatar, code: 'LOGIN_SUCCESS' });
     } catch (err) {
