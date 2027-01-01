@@ -39,6 +39,7 @@ const ProUpgradeModal = ({
     const [isChecking, setIsChecking] = useState(false);
     const [checkMessage, setCheckMessage] = useState(null);
     const [isSimulating, setIsSimulating] = useState(false);
+    const [showDevTools, setShowDevTools] = useState(false);
 
     if (!isOpen) return null;
 

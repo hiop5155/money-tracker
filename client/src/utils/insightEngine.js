@@ -72,7 +72,6 @@ export const generateInsights = (expenses = [], budgets = {}, categories = [], t
 
     // --- 2. Anomaly Detection (Category Spike) ---
     // Analyze last 6 months for each category
-    const categoryStats = {};
     categories.forEach((cat) => {
         // Gather last 6 months category totals
         const history = [];

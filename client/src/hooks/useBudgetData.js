@@ -67,7 +67,7 @@ export const useBudgetData = (token, onLogout) => {
     useEffect(() => {
         const init = async () => {
             try {
-                const [data, recurringRes, planRes] = await Promise.all([
+                const [, recurringRes] = await Promise.all([
                     refreshData(),
                     api('/recurring'),
                     refreshUserPlan(),

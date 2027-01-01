@@ -15,26 +15,20 @@ export const useApi = (token, onLogout) => {
                     Authorization: `Bearer ${token}`,
                     ...options.headers,
                 };
-                try {
-                    const res = await fetch(`${API_URL}${endpoint}`, {
-                        ...options,
-                        headers,
-                    });
-                    if (res.status === 401) {
-                        if (onLogout) onLogout();
-                        throw new Error('Unauthorized');
-                    }
-                    return res;
-                } catch (error) {
-                    throw error;
+                const res = await fetch(`${API_URL}${endpoint}`, {
+                    ...options,
+                    headers,
+                });
+                if (res.status === 401) {
+                    if (onLogout) onLogout();
+                    throw new Error('Unauthorized');
                 }
+                return res;
             };
 
             try {
                 const [res] = await Promise.all([request(), minLoadingTime]);
                 return res;
-            } catch (error) {
-                throw error;
             } finally {
                 setIsApiLoading(false);
             }
