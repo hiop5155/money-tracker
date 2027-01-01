@@ -78,7 +78,7 @@ const setupSchema = z.object({
 type Setup = z.infer<typeof setupSchema>;
 
 const SETUP: Setup = {
-  specVersion: 4,
+  specVersion: 5,
   audience:
     "這份規格是給 Muse（或任何 agent）執行的 setup，不是給 user 讀的技術文件。收到分享的 Space 後，讀這份規格就能幫自己的 user 完成連接；user 不需要理解 MCP、PAT 或 OAuth 細節。",
   summaryForUser:
@@ -101,7 +101,7 @@ const SETUP: Setup = {
       { name: "add_category", purpose: "新增一個分類" },
       { name: "delete_category", purpose: "刪除一個分類" },
       { name: "get_budget", purpose: "查詢每月／每年預算設定" },
-      { name: "set_budget", purpose: "設定每月／每年預算" },
+      { name: "set_budget", purpose: "設定每月／每年預算（含分類預算 categoryLimits；年預算必須大於等於月預算×12，分類年預算大於等於分類月預算×12）" },
       { name: "list_recurring", purpose: "列出固定收支（定期收支）規則" },
       { name: "add_recurring", purpose: "新增一條固定收支規則（房租、訂閱、薪資等）" },
       { name: "update_recurring", purpose: "修改既有的固定收支規則" },
@@ -152,16 +152,16 @@ const SETUP: Setup = {
       "第一次連上（或每次新連接驗證通過後）先呼叫 get_setup_status，只看回傳的 needsSetup flag：true 才主動帶 user 跑下面的 wizard；false 就不要跑，也不要用分類／預算／記帳筆數等狀態推斷或重跑，直接示範記帳即可。User 說想跳過、拒絕或之後再說時，尊重 user、不要硬逼完成，但仍要依第 5 步呼叫 complete_setup 清除 flag，避免每次連都重問。",
     steps: [
       "選分類：先用 list_categories 看現有分類，再問 user 平常花費大概分哪些類（可給常見選項讓他挑：餐飲、交通、居住、購物、娛樂、醫療、薪資等），缺的用 add_category 建好；user 不想自訂就沿用既有分類。",
-      "設預算（月預算、年預算、分類預算三項都要問，user 可以不設定，但不能不問）：先用 get_budget 看目前的月預算與年預算預設值，唸給 user 聽。月預算：問 user 要保留預設、改成指定金額，或不設上限（不設上限要明確傳 monthly: 0 清掉預設，不要只略過不傳）。年預算：接著問 user 要保留預設、改成指定金額，或不設上限（不設上限要明確傳 yearly: 0 清掉預設，不要因為改了月預算就自己默默連動或留下舊預設值）。分類預算：再問 user 要不要幫每個分類設每月（或每年，例如旅遊、保險、稅金）預算上限，把第 1 步確認好的分類逐一唸出來問，user 想設的分類用 set_budget 的 categoryLimits（{name, monthly?, yearly?}）存，user 說不設或只設其中幾個都可以，但每個分類都要問過，不能只問一句「要不要設分類預算」就跳過。",
-      "加固定收支：問 user 有沒有每月固定要付的（房租、訂閱、水電、貸款）或固定收入（薪資）；有的話逐條確認名稱、金額、分類、類型（支出預設 expense；薪資等固定收入要明確傳 type: \"income\"）、每月幾號扣款／入帳，以及設定期間——開始日期與結束日期（或期間長度，例如先設 12 期、一年、到某個日期為止），期間一定要問 user，不能自己默默預設（例如不要沒問就先排 12 期）；user 說長期／一直扣下去時，也要跟他確認一個具體結束日期存進去（例如先設一年、到期再延長），確認後才用 add_recurring 建立；沒有固定收支就跳過這步。",
-      "記第一筆：請 user 說一筆今天或最近的花費（例如「記一筆午餐 120」），用 add_expense 記下並唸回結果，讓他確認流程通了；之後告訴他查帳、改帳、設預算都直接用講的就好。",
-      "完成設定：wizard 走完後呼叫 complete_setup 清除 setup flag（needsSetup 變 false），再告訴 user 設定完成。User 中途跳過、拒絕或說之後再說，也要呼叫 complete_setup，不要讓 flag 留著每次連都重問；之後 user 想再設定分類／預算／固定支出，直接用對應 tools 處理即可。",
+      "設預算（月預算、年預算、分類預算三項都要問，user 可以不設定，但不能不問；硬規則：年預算必須大於等於月預算×12，分類預算同理——分類年預算必須大於等於該分類月預算×12，最終存進去的每一組月／年金額都不能違反）：先用 get_budget 看目前的月預算與年預算預設值，唸給 user 聽。月預算：先問 user 每月大概想控制在多少支出（或收入目標），確認後先記下（連同年預算一起用 set_budget 存）；user 不確定或說不設，就以目前的月預算預設值為有效月預算來算年預算下限，並講明這個數字，不要替他猜一個新的月預算。年預算：接著一定要問，並當場算給 user 聽——年預算最低是有效月預算×12（例如月預算 25,000，年預算至少 300,000），建議直接用月預算×12 當預設選項，也講明目前的年預算預設值；user 可以選建議值、給一個大於等於下限的金額，或在目前年預算已大於等於下限時保留目前值／跳過不改。若目前年預算小於下限，要明說它低於最低金額、不能就這樣保留，user 說跳過／不設時就用建議值（月預算×12）存，不要把違反規則的舊年預算留著。若 user 給的年預算小於月預算×12，不要存、也不要自己默默改數字：講明最低金額，請 user 把年預算提高到至少下限，或把月預算降到年預算÷12 以下，確認後再存。分類預算：再問 user 要不要幫每個分類設預算上限，把第 1 步確認好的分類逐一唸出來問（例如餐飲、交通、居住各想控制在多少），每個分類都要問過，不能只問一句「要不要設分類預算」就跳過；user 說不設或只設其中幾個都可以。分類的月／年同樣受硬規則約束：問到分類月預算後，講明該分類年預算最低是分類月預算×12、建議用分類月預算×12 當預設選項，user 可以選建議值或給大於等於下限的年預算；若 user 給的分類年預算小於分類月預算×12（例如飲料月 1,000／年 10,000，年至少要 12,000），不要存、也不要自己默默改數字，講明最低金額，請 user 提高分類年預算到至少下限或降低分類月預算，確認後才用 set_budget 的 categoryLimits 存。存完把月預算、年預算（及下限算法）和每個分類的月／年預算唸回給 user 確認。",
+      "加固定支出：問 user 有沒有每月固定要付的（房租、訂閱、水電、貸款）或固定收入（薪資）；有的話逐條確認名稱、金額、分類、每月幾號扣款／入帳，以及設定期間——開始日期與結束日期（或期間長度，例如先設 12 期、一年、到某個日期為止），期間一定要問 user，不能自己默默預設（例如不要沒問就先排 12 期）；user 說長期／一直扣下去時，也要跟他確認一個具體結束日期存進去（例如先設一年、到期再延長），確認後才用 add_recurring 建立；沒有固定收支就跳過這步。",
+      "記第一筆：請 user 說一筆今天或最近的花費（例如「記一筆午餐 120」），用 add_expense 記下並唸回結果，讓他確認流程通了。",
+      "完成設定＋使用例子：wizard 走完後呼叫 complete_setup 清除 setup flag（needsSetup 變 false），然後在同一則收尾訊息裡告訴 user 設定完成，並舉幾個例子說明之後可以怎麼用（不能只說「設定完成」就結束）：語音或打字記帳「記一筆午餐 120」；查帳「這個月花了多少？」；看預算「預算還剩多少？」；改／刪一筆「把剛才的午餐改成 150」「刪掉那筆飲料」；加固定支出「加一筆固定支出：房租每月 12,000，5 號扣，到明年 12 月」。User 中途跳過、拒絕或說之後再說，也要呼叫 complete_setup，不要讓 flag 留著每次連都重問，並同樣在收尾簡短舉上面幾個使用例子讓他知道之後怎麼開口；之後 user 想再設定分類／預算／固定支出，直接用對應 tools 處理即可。",
     ],
     notes: [
       "全程在對話裡完成，不要叫 user 開網頁填表單；每一步寫入後把結果唸回給 user 確認。",
       "金額、分類、日期不明確就先問，不要猜；user 中途想停就停，已建好的保留，並呼叫 complete_setup 清除 flag，不要每次連都重問。",
-      "預算三項（月預算、年預算、每個分類的預算上限）與每條固定收支的設定期間都必須問過 user：user 可以選擇不設定，但 agent 不能跳過不問，也不能自己默默預設金額或期間。",
-      "Wizard 只在 needsSetup flag 為 true 時跑，不要用分類／預算／記帳筆數推斷；完成或跳過後都呼叫 complete_setup。之後 user 要改分類、預算、固定支出，直接用對應 tools 處理即可。",
+      "預算三項（月預算、年預算、每個分類的預算上限）與每條固定收支的設定期間都必須問過 user：user 可以選擇不設定，但 agent 不能跳過不問，也不能自己默默預設金額或期間。年預算下限是例外中的硬規則：年預算必須大於等於月預算×12（分類年預算大於等於分類月預算×12），問年預算時要講明最低金額並建議以月預算×12 為預設選項；user 給的年預算低於下限時不能存、不能默默改，要請 user 提高年預算或降低月預算；舊年預算低於下限又被跳過時，用月預算×12 存，不要留下違反規則的組合。",
+      "Wizard 只在 needsSetup flag 為 true 時跑，不要用分類／預算／記帳筆數推斷；完成或跳過後都呼叫 complete_setup，並在收尾舉使用例子（語音／文字記帳「記一筆午餐 120」、查本月花多少、看預算還剩多少、改／刪一筆、加固定支出），不要只說設定完成。之後 user 要改分類、預算、固定支出，直接用對應 tools 處理即可。",
     ],
   },
   paidFeatures: [
@@ -171,7 +171,7 @@ const SETUP: Setup = {
   ],
   usageNotes: [
     "記帳、查帳、改帳都直接用 MCP tools，不要把整個帳本倒出來；查帳優先用 get_month_summary，需要明細再用 list_expenses 依月份／分類縮小範圍。",
-    "分類、預算、固定收支也都用對應 tools 直接設定（add_category／delete_category、get_budget／set_budget、list_recurring／add_recurring／update_recurring／delete_recurring），不要叫 user 回網頁操作；delete_recurring 只刪未來紀錄、歷史保留，刪除前先講清楚。",
+    "分類、預算、固定收支也都用對應 tools 直接設定（add_category／delete_category、get_budget／set_budget、list_recurring／add_recurring／update_recurring／delete_recurring），不要叫 user 回網頁操作；delete_recurring 只刪未來紀錄、歷史保留，刪除前先講清楚。改預算時同樣遵守年預算大於等於月預算×12（分類年預算大於等於分類月預算×12）：改月預算後若年預算低於下限，要講明最低金額並建議以月預算×12 為預設，請 user 確認提高年預算或降低月預算，不要存違反規則的組合、也不要默默改數字。",
     "新增或修改前若金額、分類、日期不明確，先問 user，不要猜；寫入後把結果（日期、分類、金額）唸回給 user 確認。",
     "刪除前先確認是哪一筆；刪錯無法復原時要先講清楚。",
   ],
@@ -244,7 +244,7 @@ const expenseInput = {
 export const Actions = {
   getSetup: defineAction({
     description:
-      "給 Muse 執行的 setup 規格：回傳 money-tracker MCP 連接的完整結構化規格（endpoint、transport、17 個 tool 清單、PAT 與 OAuth 兩種認證步驟、PAT 存放原則、連接後驗證方法、第一次連接 wizard（只看 get_setup_status 的 needsSetup flag，true 才帶 user 選分類／設預算（月預算、年預算、每個分類的預算上限都要問，可不設但不能不問）／加固定支出（每條要問設定期間）／記第一筆，完成或跳過都呼叫 complete_setup 清除 flag）、付費功能說明、文件連結、給 user 的一句話說明）。收到分享的記帳 Space 時先讀這個，就能幫自己的 user 連接，user 不需要懂技術細節。",
+      "給 Muse 執行的 setup 規格：回傳 money-tracker MCP 連接的完整結構化規格（endpoint、transport、17 個 tool 清單、PAT 與 OAuth 兩種認證步驟、PAT 存放原則、連接後驗證方法、第一次連接 wizard（只看 get_setup_status 的 needsSetup flag，true 才帶 user 選分類／設預算（月預算、年預算、每個分類的預算上限都要問，可不設但不能不問；年預算必須大於等於月預算×12、分類年預算大於等於分類月預算×12，問年預算時講明最低金額並建議月預算×12 為預設）／加固定支出（每條要問設定期間）／記第一筆，完成或跳過都呼叫 complete_setup 清除 flag 並舉使用例子：記帳、查本月花多少、預算還剩多少、改／刪一筆、加固定支出）、付費功能說明、文件連結、給 user 的一句話說明）。收到分享的記帳 Space 時先讀這個，就能幫自己的 user 連接，user 不需要懂技術細節。",
     request: z.object({}).strict(),
     response: setupSchema,
     async handler(): Promise<Setup> {
