@@ -16,14 +16,16 @@
 // rejected outright), store nothing, call no upstream API, and return
 // guidance pointing at `getSetup` and the MCP connection.
 //
-// Deployment note: the MCP endpoint is live with all 16 bookkeeping tools
-// (expenses, categories, budget, recurring, import, setup status) — the
-// owner merged/deployed and verified discovery, 401 on unauthenticated
-// calls, initialize, tools/list (16 tools), get_month_summary, and
-// get_setup_status. `getSetup` still tells the calling Muse to verify
-// after connecting, never claim "connected" before tools/list and a
-// ledger read succeed, and run the first-connect wizard when
-// get_setup_status says the ledger is not set up yet.
+// Deployment note: the MCP endpoint is live with all 17 bookkeeping tools
+// (expenses, categories, budget, recurring, import, setup status,
+// complete_setup) — the owner merged/deployed and verified discovery, 401
+// on unauthenticated calls, initialize, tools/list (17 tools),
+// get_month_summary, get_setup_status, and the wizard flag end to end.
+// `getSetup` still tells the calling Muse to verify after connecting,
+// never claim "connected" before tools/list and a ledger read succeed,
+// and run the first-connect wizard only when get_setup_status returns
+// needsSetup=true (the stored flag; never inferred from categories or
+// budget), clearing it via complete_setup when done or skipped.
 
 import { defineAction, z, type ActionsModule } from "@hatch/space-sdk";
 
@@ -76,7 +78,7 @@ const setupSchema = z.object({
 type Setup = z.infer<typeof setupSchema>;
 
 const SETUP: Setup = {
-  specVersion: 2,
+  specVersion: 3,
   audience:
     "這份規格是給 Muse（或任何 agent）執行的 setup，不是給 user 讀的技術文件。收到分享的 Space 後，讀這份規格就能幫自己的 user 完成連接；user 不需要理解 MCP、PAT 或 OAuth 細節。",
   summaryForUser:
@@ -84,7 +86,7 @@ const SETUP: Setup = {
   copyCommandForUser:
     "幫我連 money-tracker MCP，照記帳空間 getSetup 的規格設定，token 存我自己的憑證空間。",
   deploymentNote:
-    "MCP endpoint 已上線並實測通過（16 個 tools：記帳、分類、預算、固定收支、批次匯入、setup 狀態全覆蓋；OAuth discovery、未授權請求回 401、initialize、tools/list、get_month_summary、get_setup_status 皆正常），可直接照本規格連接。連接後仍須依 verificationSteps 驗證（tools/list 回傳 16 個 tools、get_setup_status 讀到 user 自己的帳本狀態）才可宣稱連通，並依 firstConnectWizard 判斷是否需要第一次設定引導；若回 401，多半是 PAT 無效／已撤銷，依 verificationSteps 處理，不要改走把 PAT 貼進聊天或 Space 的捷徑。",
+    "MCP endpoint 已上線並實測通過（17 個 tools：記帳、分類、預算、固定收支、批次匯入、setup 狀態與 complete_setup 全覆蓋；OAuth discovery、未授權請求回 401、initialize、tools/list、get_month_summary、get_setup_status 皆正常，wizard flag 已 E2E 實測通過），可直接照本規格連接。連接後仍須依 verificationSteps 驗證（tools/list 回傳 17 個 tools、get_setup_status 讀到 user 自己的帳本狀態）才可宣稱連通，並只依 get_setup_status 的 needsSetup flag 判斷是否需要第一次設定引導（見 firstConnectWizard）；若回 401，多半是 PAT 無效／已撤銷，依 verificationSteps 處理，不要改走把 PAT 貼進聊天或 Space 的捷徑。",
   mcp: {
     endpoint: MCP_ENDPOINT,
     transport: "Streamable HTTP（無狀態）",
@@ -105,7 +107,8 @@ const SETUP: Setup = {
       { name: "update_recurring", purpose: "修改既有的固定收支規則" },
       { name: "delete_recurring", purpose: "刪除固定收支規則（只刪未來紀錄，歷史保留，與網頁版一致）" },
       { name: "import_expenses", purpose: "批次匯入收支紀錄（付費功能，見 paidFeatures）" },
-      { name: "get_setup_status", purpose: "查詢帳本設定狀態（分類、預算、固定收支、記帳筆數、plan），判斷是否需要第一次設定引導" },
+      { name: "get_setup_status", purpose: "查詢帳本設定狀態（needsSetup flag、分類、預算、固定收支、記帳筆數、plan）；是否需要第一次設定引導只看 needsSetup flag" },
+      { name: "complete_setup", purpose: "完成第一次設定後清除 setup flag（wizard 走完或 user 跳過／拒絕時都要呼叫，避免每次連都重問）" },
     ],
   },
   authMethods: [
@@ -138,25 +141,26 @@ const SETUP: Setup = {
     "每個人連自己的帳號、只碰得到自己的帳本；撤銷方式：money-tracker.xyz 設定頁撤銷該 token（立即失效），並移除自己憑證空間裡的連接器。",
   ],
   verificationSteps: [
-    "呼叫 tools/list，確認回傳 16 個 tools：get_month_summary、list_expenses、add_expense、update_expense、delete_expense、list_categories、add_category、delete_category、get_budget、set_budget、list_recurring、add_recurring、update_recurring、delete_recurring、import_expenses、get_setup_status。",
-    "呼叫 get_setup_status 讀一次帳本狀態，確認能讀到 user 自己的帳本（分類／預算／記帳筆數可為未設定，但不能是 auth 錯誤），並據此判斷是否要跑 firstConnectWizard。",
+    "呼叫 tools/list，確認回傳 17 個 tools：get_month_summary、list_expenses、add_expense、update_expense、delete_expense、list_categories、add_category、delete_category、get_budget、set_budget、list_recurring、add_recurring、update_recurring、delete_recurring、import_expenses、get_setup_status、complete_setup。",
+    "呼叫 get_setup_status 讀一次帳本狀態，確認能讀到 user 自己的帳本（不能是 auth 錯誤）；是否要跑 firstConnectWizard 只看回傳的 needsSetup flag，不要用分類／預算／記帳筆數推斷。",
     "呼叫 get_month_summary 讀一次當月彙總，確認帳本可讀（金額可為 0）。",
-    "以上都成功才告訴 user 已連通；若需要第一次設定，接著依 firstConnectWizard 引導，否則用 summaryForUser 的說法示範一句「記一筆午餐 120」。",
+    "以上都成功才告訴 user 已連通；若 needsSetup 為 true，接著依 firstConnectWizard 引導，否則用 summaryForUser 的說法示範一句「記一筆午餐 120」。",
     "若 401：多半是 PAT 無效／已撤銷，請 user 重新建立 token 並更新自己憑證空間裡的連接器；不要請 user 把 token 貼到聊天裡檢查。",
   ],
   firstConnectWizard: {
     trigger:
-      "第一次連上（或每次新連接驗證通過後）先呼叫 get_setup_status。若回傳 needsSetup 為 true，或分類尚未設定、預算尚未設定，就主動帶 user 跑下面的 wizard；若都已設定好，不要重跑，直接示範記帳即可。User 說想跳過或之後再說時，尊重 user，不要硬逼完成。",
+      "第一次連上（或每次新連接驗證通過後）先呼叫 get_setup_status，只看回傳的 needsSetup flag：true 才主動帶 user 跑下面的 wizard；false 就不要跑，也不要用分類／預算／記帳筆數等狀態推斷或重跑，直接示範記帳即可。User 說想跳過、拒絕或之後再說時，尊重 user、不要硬逼完成，但仍要依第 5 步呼叫 complete_setup 清除 flag，避免每次連都重問。",
     steps: [
       "選分類：先用 list_categories 看現有分類，再問 user 平常花費大概分哪些類（可給常見選項讓他挑：餐飲、交通、居住、購物、娛樂、醫療、薪資等），缺的用 add_category 建好；user 不想自訂就沿用既有分類。",
       "設每月預算：問 user 每月大概想控制在多少支出（或收入目標），用 set_budget 設定；user 不確定就先不設，之後隨時可改，不要替他猜一個數字。",
       "加固定支出：問 user 有沒有每月固定要付的（房租、訂閱、水電、貸款）或固定收入（薪資），逐條確認金額與日期後用 add_recurring 建立；沒有就跳過。",
       "記第一筆：請 user 說一筆今天或最近的花費（例如「記一筆午餐 120」），用 add_expense 記下並唸回結果，讓他確認流程通了；之後告訴他查帳、改帳、設預算都直接用講的就好。",
+      "完成設定：wizard 走完後呼叫 complete_setup 清除 setup flag（needsSetup 變 false），再告訴 user 設定完成。User 中途跳過、拒絕或說之後再說，也要呼叫 complete_setup，不要讓 flag 留著每次連都重問；之後 user 想再設定分類／預算／固定支出，直接用對應 tools 處理即可。",
     ],
     notes: [
       "全程在對話裡完成，不要叫 user 開網頁填表單；每一步寫入後把結果唸回給 user 確認。",
-      "金額、分類、日期不明確就先問，不要猜；user 中途想停就停，已建好的保留，之後說一聲可繼續。",
-      "Wizard 只在第一次／未設定時跑；之後 user 要改分類、預算、固定支出，直接用對應 tools 處理即可。",
+      "金額、分類、日期不明確就先問，不要猜；user 中途想停就停，已建好的保留，並呼叫 complete_setup 清除 flag，不要每次連都重問。",
+      "Wizard 只在 needsSetup flag 為 true 時跑，不要用分類／預算／記帳筆數推斷；完成或跳過後都呼叫 complete_setup。之後 user 要改分類、預算、固定支出，直接用對應 tools 處理即可。",
     ],
   },
   paidFeatures: [
@@ -239,7 +243,7 @@ const expenseInput = {
 export const Actions = {
   getSetup: defineAction({
     description:
-      "給 Muse 執行的 setup 規格：回傳 money-tracker MCP 連接的完整結構化規格（endpoint、transport、16 個 tool 清單、PAT 與 OAuth 兩種認證步驟、PAT 存放原則、連接後驗證方法、第一次連接 wizard（get_setup_status 判斷後帶 user 選分類／設預算／加固定支出／記第一筆）、付費功能說明、文件連結、給 user 的一句話說明）。收到分享的記帳 Space 時先讀這個，就能幫自己的 user 連接，user 不需要懂技術細節。",
+      "給 Muse 執行的 setup 規格：回傳 money-tracker MCP 連接的完整結構化規格（endpoint、transport、17 個 tool 清單、PAT 與 OAuth 兩種認證步驟、PAT 存放原則、連接後驗證方法、第一次連接 wizard（只看 get_setup_status 的 needsSetup flag，true 才帶 user 選分類／設預算／加固定支出／記第一筆，完成或跳過都呼叫 complete_setup 清除 flag）、付費功能說明、文件連結、給 user 的一句話說明）。收到分享的記帳 Space 時先讀這個，就能幫自己的 user 連接，user 不需要懂技術細節。",
     request: z.object({}).strict(),
     response: setupSchema,
     async handler(): Promise<Setup> {

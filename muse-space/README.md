@@ -10,7 +10,7 @@ with no app to open and no form to fill in.
 
 **For the user's Muse (machine-readable).** The `getSetup` server action
 (`server/src/actions.ts`) returns the complete, structured connection spec:
-the MCP endpoint, transport, the 16-tool list, both auth paths with
+the MCP endpoint, transport, the 17-tool list, both auth paths with
 step-by-step instructions, PAT handling principles, post-connect verification
 steps, the first-connect wizard (see below), paid-feature notes, and a
 one-line explanation template for the user. A Muse that receives this shared
@@ -80,27 +80,31 @@ money-tracker settings page.
 
 The money-tracker remote MCP server is **live** with full bookkeeping
 coverage (deployed and verified: OAuth discovery, `401` on unauthenticated
-requests, `initialize`, `tools/list` returning all 16 tools, and real
-`get_month_summary` / `get_setup_status` reads). It speaks Streamable HTTP
+requests, `initialize`, `tools/list` returning all 17 tools, real
+`get_month_summary` / `get_setup_status` reads, and the wizard flag
+end to end). It speaks Streamable HTTP
 with stateless JSON-RPC at:
 
 ```
 https://money-tracker.xyz/mcp
 ```
 
-Tools (16): `get_month_summary`, `list_expenses`, `add_expense`,
+Tools (17): `get_month_summary`, `list_expenses`, `add_expense`,
 `update_expense`, `delete_expense`, `list_categories`, `add_category`,
 `delete_category`, `get_budget`, `set_budget`, `list_recurring`,
 `add_recurring`, `update_recurring`, `delete_recurring` (future records
-only, history kept — same as the web UI), `import_expenses`, and
-`get_setup_status`.
+only, history kept — same as the web UI), `import_expenses`, `get_setup_status`, and `complete_setup`.
 
 **First-connect wizard.** After connecting, the user's Muse calls
-`get_setup_status`; if the ledger needs setup (no categories / no budget),
-it walks the user through choosing categories → setting a monthly budget →
-adding recurring expenses → logging a first entry, all in conversation.
-The wizard spec ships in `getSetup` (`firstConnectWizard`), so a receiving
-Muse knows to run it without the user asking.
+`get_setup_status` and looks only at the stored `needsSetup` flag (new
+accounts start with it set; it is never inferred from categories or
+budget). If it is `true`, the Muse walks the user through choosing
+categories → setting a monthly budget → adding recurring expenses →
+logging a first entry, all in conversation, then calls `complete_setup`
+to clear the flag — also when the user skips or declines, so they are
+not asked again on every connect. The wizard spec ships in `getSetup`
+(`firstConnectWizard`), so a receiving Muse knows to run it without
+the user asking.
 
 **Paid features stay paid.** `import_expenses` (batch import) is a paid
 feature enforced server-side with the same entitlement check as the web
@@ -128,9 +132,9 @@ Home page, taps the copy button, and pastes the command
 ("幫我連 money-tracker 記帳，照這個空間的規格設定就好。") to their own
 Muse — that Muse reads `getSetup`, walks them through creating their own
 token and storing it in their own credential storage, verifies the
-connection (`tools/list` = 16 tools, plus `get_setup_status` and a
-`get_month_summary` read), runs the first-connect wizard if the ledger is
-not set up yet, and then bookkeeping is just conversation.
+connection (`tools/list` = 17 tools, plus `get_setup_status` and a
+`get_month_summary` read), runs the first-connect wizard if `needsSetup` is
+`true` (clearing it via `complete_setup` when done or skipped), and then bookkeeping is just conversation.
 
 ## Layout
 
