@@ -7,6 +7,7 @@ import {
     jwtAuth,
     ensureUserProStatus,
 } from '../middleware/auth.js';
+import { deleteOAuthDataForUser } from '../oauth.js';
 
 export function registerAuthRoutes(app) {
 // ==========================================
@@ -66,6 +67,7 @@ app.on(['PUT', 'DELETE'], '/auth/delete', jwtAuth, async (c) => {
         const userId = c.get('userId');
         const db = c.env.DB;
         await ensureApiTokensSchema(db);
+        await deleteOAuthDataForUser(db, userId);
 
         // Atomically delete all of the user's expenses, categories, budgets, recurring rules, API tokens, and the account itself
         await db.batch([

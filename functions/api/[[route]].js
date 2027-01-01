@@ -6,6 +6,7 @@ import { registerLedgerRoutes } from '../../cf-api/routes/ledger.js';
 import { registerRecurringRoutes } from '../../cf-api/routes/recurring.js';
 import { registerUtilityRoutes } from '../../cf-api/routes/utilities.js';
 import { registerPaymentRoutes } from '../../cf-api/routes/payment.js';
+import { registerOAuthRoutes } from '../../cf-api/routes/oauth.js';
 
 const app = new Hono().basePath('/api');
 
@@ -38,5 +39,6 @@ registerLedgerRoutes(app);
 registerRecurringRoutes(app);
 registerUtilityRoutes(app);
 registerPaymentRoutes(app);
+registerOAuthRoutes(app);
 
 export const onRequest = handle(app);

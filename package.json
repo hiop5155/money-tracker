@@ -6,7 +6,7 @@
         "clean": "rm -rf client/dist",
         "start": "node server/server.js",
         "format": "prettier --write .",
-        "test:functions": "node --test tests/functions-api.test.mjs"
+        "test:functions": "node --test tests/functions-api.test.mjs tests/mcp-oauth.test.mjs"
     },
     "devDependencies": {
         "prettier": "^3.4.2"

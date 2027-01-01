@@ -168,6 +168,11 @@ export default {
         apiTokenRevoke: '撤銷',
         apiTokenRevokeConfirm: '確定撤銷',
         apiTokenRevoked: '已撤銷',
+        oauthGrantsTitle: '已連接的應用程式 (MCP)',
+        oauthGrantsDesc: '透過 OAuth 連接的 AI 應用程式（例如 Claude.ai、ChatGPT）可經由 MCP 端點存取你的帳本。撤銷連接可立即切斷其存取權限。',
+        oauthGrantsEmpty: '尚無已連接的應用程式。',
+        oauthScopeRead: '讀取帳本',
+        oauthScopeWrite: '寫入帳本',
     },
     calendar: {
         weekdays: ['日', '一', '二', '三', '四', '五', '六'],

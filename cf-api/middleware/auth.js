@@ -35,8 +35,10 @@ export async function ensureApiTokensSchema(db) {
     apiTokensSchemaReady = true;
 }
 
-const verifyJwt = async (c, token) => {
-    const secret = c.env.JWT_SECRET;
+// Verifies a login JWT (Google sign-in credential). Exported for the OAuth
+// consent flow, which must accept the login credential only.
+export const verifyLoginJwtToken = async (env, token) => {
+    const secret = env?.JWT_SECRET;
     if (!secret) return { error: 'misconfigured' };
     try {
         const payload = await verify(token, secret, 'HS256');
@@ -45,6 +47,28 @@ const verifyJwt = async (c, token) => {
         return { error: 'invalid' };
     }
 };
+
+// Verifies a personal API token against api_tokens. Returns
+// { userId, email } or null when invalid/revoked. Shared by the REST auth
+// middleware and the MCP endpoint so PAT rules stay in one place.
+export async function verifyPatToken(db, token) {
+    await ensureApiTokensSchema(db);
+    const tokenHash = await sha256Hex(token);
+    const row = await db.prepare(
+        'SELECT t.id, t.user_id, t.revoked_at, u.email FROM api_tokens t INNER JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?'
+    ).bind(tokenHash).first();
+    if (!row || row.revoked_at) return null;
+    try {
+        await db.prepare('UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?').bind(row.id).run();
+    } catch {}
+    return { userId: row.user_id, email: row.email || null };
+}
+
+// Test hook: module-level schema flags are per-isolate in production; tests
+// create a fresh in-memory DB per case and need the DDL to run again.
+export function __resetApiTokensSchemaFlagForTests() {
+    apiTokensSchemaReady = false;
+}
 
 const makeAuth = ({ allowPat }) => async (c, next) => {
     const authHeader = c.req.header('Authorization');
@@ -57,20 +81,12 @@ const makeAuth = ({ allowPat }) => async (c, next) => {
             return c.json({ error: 'This operation accepts the login credential only, not an API token', code: 'PAT_NOT_ALLOWED' }, 403);
         }
         try {
-            const db = c.env.DB;
-            await ensureApiTokensSchema(db);
-            const tokenHash = await sha256Hex(token);
-            const row = await db.prepare(
-                'SELECT t.id, t.user_id, t.revoked_at, u.email FROM api_tokens t INNER JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?'
-            ).bind(tokenHash).first();
-            if (!row || row.revoked_at) {
+            const verified = await verifyPatToken(c.env.DB, token);
+            if (!verified) {
                 return c.json({ error: 'Token is invalid or has been revoked', code: 'INVALID_TOKEN' }, 401);
             }
-            try {
-                await db.prepare('UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?').bind(row.id).run();
-            } catch {}
-            c.set('userId', row.user_id);
-            c.set('userEmail', row.email || null);
+            c.set('userId', verified.userId);
+            c.set('userEmail', verified.email);
             c.set('authType', 'pat');
         } catch (err) {
             return c.json({ error: 'Token verification failed', code: 'TOKEN_VERIFICATION_FAILED' }, 500);
@@ -79,7 +95,7 @@ const makeAuth = ({ allowPat }) => async (c, next) => {
         return;
     }
 
-    const { payload, error } = await verifyJwt(c, token);
+    const { payload, error } = await verifyLoginJwtToken(c.env, token);
     if (error === 'misconfigured') {
         return c.json({ error: 'JWT_SECRET is not configured on the server', code: 'SERVER_MISCONFIGURED' }, 500);
     }

@@ -19,6 +19,7 @@ import { getCalcUrl } from '../../utils/calcUrl';
 import { usePlan } from '../../context/PlanContext';
 import { useTranslation, LanguageToggle } from '../../i18n';
 import ApiTokensSection from './ApiTokensSection';
+import OAuthGrantsSection from './OAuthGrantsSection';
 
 const SettingsView = ({
     isDark,
@@ -495,6 +496,9 @@ const SettingsView = ({
 
             {/* 4. API Token 管理 */}
             <ApiTokensSection isDark={isDark} authToken={authToken} />
+
+            {/* 4.1 已連接的應用程式 (OAuth / MCP) */}
+            <OAuthGrantsSection isDark={isDark} authToken={authToken} />
 
             {/* 5. 語言設定 (Language) */}
             <div className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between sm:flex-row sm:items-center gap-4 ${
