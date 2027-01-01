@@ -4,6 +4,7 @@ import {
     JWT_EXPIRATION_SECONDS,
     sha256Hex,
     ensureApiTokensSchema,
+    ensureUserSetupSchema,
     jwtAuth,
     ensureUserProStatus,
 } from '../middleware/auth.js';
@@ -42,8 +43,9 @@ app.post('/auth/google', async (c) => {
             ).bind(googleId, name, avatar, userId).run();
         } else {
             userId = crypto.randomUUID();
+            await ensureUserSetupSchema(db);
             await db.prepare(
-                'INSERT INTO users (id, google_id, email, name, avatar_url) VALUES (?, ?, ?, ?, ?)'
+                'INSERT INTO users (id, google_id, email, name, avatar_url, needs_setup) VALUES (?, ?, ?, ?, ?, 1)'
             ).bind(userId, googleId, email, name, avatar).run();
         }
 

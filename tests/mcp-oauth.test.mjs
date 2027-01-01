@@ -8,7 +8,7 @@ import { sign } from 'hono/jwt';
 import { onRequest as mcpOnRequest } from '../functions/mcp.js';
 import { onRequest as oauthOnRequest } from '../functions/oauth/[[route]].js';
 import { onRequest as apiOnRequest } from '../functions/api/[[route]].js';
-import { sha256Hex, __resetApiTokensSchemaFlagForTests } from '../cf-api/middleware/auth.js';
+import { sha256Hex, __resetApiTokensSchemaFlagForTests, __resetUserSetupSchemaFlagForTests, ensureUserSetupSchema } from '../cf-api/middleware/auth.js';
 import { __resetOAuthSchemaFlagForTests } from '../cf-api/oauth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -72,6 +72,7 @@ let env;
 
 beforeEach(async () => {
     __resetApiTokensSchemaFlagForTests();
+    __resetUserSetupSchemaFlagForTests();
     __resetOAuthSchemaFlagForTests();
     db = createMockD1();
     env = { DB: db, JWT_SECRET: TEST_JWT_SECRET, VITE_GOOGLE_CLIENT_ID: 'test-client-id' };
@@ -226,7 +227,7 @@ describe('MCP endpoint', () => {
             'get_month_summary', 'list_expenses', 'add_expense', 'update_expense', 'delete_expense', 'list_categories',
             'add_category', 'delete_category', 'get_budget', 'set_budget',
             'list_recurring', 'add_recurring', 'update_recurring', 'delete_recurring',
-            'import_expenses', 'get_setup_status',
+            'import_expenses', 'get_setup_status', 'complete_setup',
         ]);
         for (const tool of list.json.result.tools) {
             assert.ok(tool.inputSchema, `${tool.name} has inputSchema`);
@@ -580,19 +581,69 @@ describe('MCP full bookkeeping tools', () => {
         assert.equal(badFreq.isError, true);
     });
 
-    test('setup status reports wizard state and plan', async () => {
+    test('setup flag: existing users default to no wizard', async () => {
+        // Seeded users predate the flag; even with no budget set, no wizard.
         const status = await callTool('get_setup_status');
         const data = status.structuredContent;
-        assert.equal(data.needsSetup, true); // budget not set yet
+        assert.equal(data.needsSetup, false);
         assert.equal(data.categoryCount, 2);
         assert.equal(data.budget.isSet, false);
         assert.equal(data.expenseCount, 2);
         assert.equal(data.plan.isPro, false);
-        assert.ok(data.suggestedNextSteps.length > 0);
+        assert.deepEqual(data.suggestedNextSteps, []);
+    });
 
-        await callTool('set_budget', { monthly: 20000 });
+    test('setup flag: new account (flag=1) needs setup despite defaults, complete_setup clears it', async () => {
+        await ensureUserSetupSchema(db);
+        db.sqlite.exec(`UPDATE users SET needs_setup = 1 WHERE id = '${USER_ID}'`);
+        // Default categories + budget present must NOT suppress the wizard.
+        await callTool('set_budget', { monthly: 10000, yearly: 120000 });
+        const status = await callTool('get_setup_status');
+        assert.equal(status.structuredContent.needsSetup, true);
+        assert.equal(status.structuredContent.suggestedNextSteps.length, 5);
+        assert.match(status.structuredContent.suggestedNextSteps[0], /Step 1\/5 categories/);
+        assert.match(status.structuredContent.suggestedNextSteps[4], /complete_setup/);
+
+        const done = await callTool('complete_setup');
+        assert.equal(done.isError, false);
+        assert.equal(done.structuredContent.needsSetup, false);
+        assert.deepEqual(done.structuredContent.suggestedNextSteps, []);
         const after = await callTool('get_setup_status');
         assert.equal(after.structuredContent.needsSetup, false);
+        // Idempotent, and scoped: other user untouched (still default 0).
+        const again = await callTool('complete_setup');
+        assert.equal(again.structuredContent.needsSetup, false);
+        assert.equal(db.sqlite.prepare('SELECT needs_setup FROM users WHERE id = ?').get(OTHER_USER_ID).needs_setup, 0);
+    });
+
+    test('new Google sign-up gets needs_setup=1, existing login stays 0', async () => {
+        const originalFetch = globalThis.fetch;
+        const googleUsers = {
+            'new-credential': { sub: 'google-new', email: 'new@example.com', name: 'New User', picture: '' },
+            'existing-credential': { sub: 'google-1', email: 'user1@example.com', name: 'User One', picture: '' },
+        };
+        globalThis.fetch = async (url) => {
+            const credential = new URL(url).searchParams.get('id_token');
+            const gUser = googleUsers[credential];
+            return { ok: Boolean(gUser), json: async () => gUser || {} };
+        };
+        try {
+            for (const credential of ['new-credential', 'existing-credential']) {
+                const res = await apiOnRequest({
+                    request: new Request('https://money-tracker.xyz/api/auth/google', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ credential }),
+                    }),
+                    env,
+                });
+                assert.equal(res.status, 200);
+            }
+        } finally {
+            globalThis.fetch = originalFetch;
+        }
+        assert.equal(db.sqlite.prepare("SELECT needs_setup FROM users WHERE email = 'new@example.com'").get().needs_setup, 1);
+        assert.equal(db.sqlite.prepare('SELECT needs_setup FROM users WHERE id = ?').get(USER_ID).needs_setup, 0);
     });
 
     test('import_expenses is Pro-gated like REST CSV import', async () => {
@@ -627,6 +678,7 @@ describe('MCP full bookkeeping tools', () => {
             ['set_budget', { monthly: 1 }],
             ['add_recurring', { title: 'x', amount: 1, category: 'c', frequency: 'monthly', startDate: '2027-02-01', endDate: '2027-03-01' }],
             ['import_expenses', { entries: [{ amount: 1, category: 'c' }] }],
+            ['complete_setup', {}],
         ]) {
             const result = await callTool(name, args, readToken);
             assert.equal(result.isError, true, name);

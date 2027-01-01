@@ -14,7 +14,7 @@
 // every query is scoped by user_id, same as the REST API.
 // ==========================================
 
-import { PAT_PREFIX, checkUserIsPro, ensureUserProStatus, verifyPatToken } from './middleware/auth.js';
+import { PAT_PREFIX, checkUserIsPro, ensureUserProStatus, ensureUserSetupSchema, verifyPatToken } from './middleware/auth.js';
 import {
     ACCESS_TOKEN_PREFIX,
     OAUTH_ISSUER,
@@ -438,7 +438,7 @@ export const TOOLS = [
         name: 'get_setup_status',
         title: 'Get setup status',
         description:
-            'Check whether the account is set up: categories, budget, recurring rules, entry count, and plan. Call this on first connect; if needsSetup is true, walk the user through choosing categories, a monthly budget, and any recurring items conversationally, then create them with add_category, set_budget, and add_recurring.',
+            'Check whether the account still needs first-connect setup (needsSetup flag, set at account creation) plus categories, budget, recurring rules, entry count, and plan. Call this on first connect; if needsSetup is true, walk the user through confirming categories, a monthly budget, and any recurring items conversationally, then call complete_setup.',
         inputSchema: { type: 'object', properties: {}, additionalProperties: false },
         outputSchema: {
             type: 'object',
@@ -456,6 +456,29 @@ export const TOOLS = [
         },
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         requiredScope: SCOPE_READ,
+    },
+    {
+        name: 'complete_setup',
+        title: 'Complete first-connect setup',
+        description:
+            'Mark first-connect setup as done (clears the needsSetup flag) and return the updated setup status. Call this after walking the user through the setup wizard, or when the user declines/skips it, so the wizard does not run again on the next connect. Idempotent.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        outputSchema: {
+            type: 'object',
+            properties: {
+                needsSetup: { type: 'boolean' },
+                categories: { type: 'array', items: { type: 'string' } },
+                categoryCount: { type: 'integer' },
+                budget: { type: 'object' },
+                recurringCount: { type: 'integer' },
+                expenseCount: { type: 'integer' },
+                plan: { type: 'object' },
+                suggestedNextSteps: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['needsSetup', 'categories', 'categoryCount', 'budget', 'recurringCount', 'expenseCount', 'plan', 'suggestedNextSteps'],
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        requiredScope: SCOPE_WRITE,
     },
 ];
 
@@ -684,6 +707,40 @@ const listCategoryNames = async (db, userId) => {
 // ---------------------------------------------------------------------------
 // Tool implementations (all queries scoped by user_id)
 // ---------------------------------------------------------------------------
+
+// Setup status is driven by the stored users.needs_setup flag (1 at account
+// creation, cleared by complete_setup), never inferred from categories,
+// budget, or entry counts: new accounts ship with default categories and a
+// default budget, so inference would skip the wizard.
+async function readSetupStatus(db, userId, env) {
+    await ensureUserSetupSchema(db);
+    const categories = await listCategoryNames(db, userId);
+    const budget = await readBudget(db, userId);
+    const recurring = await db.prepare('SELECT COUNT(*) AS count FROM recurring_expenses WHERE user_id = ?').bind(userId).first();
+    const expenses = await db.prepare('SELECT COUNT(*) AS count FROM expenses WHERE user_id = ?').bind(userId).first();
+    const user = await db.prepare('SELECT needs_setup FROM users WHERE id = ?').bind(userId).first();
+    const plan = await resolveUserPlan(db, env, userId);
+    const needsSetup = (user?.needs_setup ?? 0) === 1;
+    const suggestedNextSteps = needsSetup
+        ? [
+              'Step 1/5 categories: tell the user their current categories (see "categories" in this result; defaults are pre-created) and ask which to keep, remove, or add. Offer common options if they are unsure: food, transport, housing, utilities, shopping, entertainment, health, education, salary/income. Apply changes with add_category / delete_category.',
+              'Step 2/5 budget: tell the user the current monthly budget (see "budget" in this result; a default is pre-set) and ask what monthly budget they want (a single number is enough; yearly is optional). Save with set_budget {monthly, yearly?}.',
+              'Step 3/5 recurring: ask whether they have fixed recurring items (rent, subscriptions, insurance, salary). For each item collect title, amount, category, frequency (monthly/yearly), start date, and end date if any; create each with add_recurring. If they have none, move on.',
+              'Step 4/5 first entry: invite the user to record their first entry, e.g. "lunch 120", and save it with add_expense (amount, category, date defaults to today).',
+              'Step 5/5 finish: call complete_setup to clear the setup flag. If the user declines or skips setup at any point, still call complete_setup so the wizard does not run again on the next connect.',
+          ]
+        : [];
+    return {
+        needsSetup,
+        categories,
+        categoryCount: categories.length,
+        budget,
+        recurringCount: recurring?.count ?? 0,
+        expenseCount: expenses?.count ?? 0,
+        plan,
+        suggestedNextSteps,
+    };
+}
 
 const toolHandlers = {
     async get_month_summary(db, userId, args) {
@@ -942,34 +999,13 @@ const toolHandlers = {
     },
 
     async get_setup_status(db, userId, _args, env) {
-        const categories = await listCategoryNames(db, userId);
-        const budget = await readBudget(db, userId);
-        const recurring = await db.prepare('SELECT COUNT(*) AS count FROM recurring_expenses WHERE user_id = ?').bind(userId).first();
-        const expenses = await db.prepare('SELECT COUNT(*) AS count FROM expenses WHERE user_id = ?').bind(userId).first();
-        const plan = await resolveUserPlan(db, env, userId);
-        const suggestedNextSteps = [];
-        if (categories.length === 0) {
-            suggestedNextSteps.push('Ask the user which categories they use (or offer a default set) and create them with add_category.');
-        }
-        if (!budget.isSet) {
-            suggestedNextSteps.push('Ask the user for a monthly budget and save it with set_budget.');
-        }
-        if ((recurring?.count ?? 0) === 0) {
-            suggestedNextSteps.push('Ask whether they have fixed recurring items (rent, subscriptions, salary) and add them with add_recurring.');
-        }
-        if ((expenses?.count ?? 0) === 0) {
-            suggestedNextSteps.push('Invite the user to record their first entry, e.g. "lunch 120".');
-        }
-        return {
-            needsSetup: categories.length === 0 || !budget.isSet,
-            categories,
-            categoryCount: categories.length,
-            budget,
-            recurringCount: recurring?.count ?? 0,
-            expenseCount: expenses?.count ?? 0,
-            plan,
-            suggestedNextSteps,
-        };
+        return readSetupStatus(db, userId, env);
+    },
+
+    async complete_setup(db, userId, _args, env) {
+        await ensureUserSetupSchema(db);
+        await db.prepare('UPDATE users SET needs_setup = 0 WHERE id = ?').bind(userId).run();
+        return readSetupStatus(db, userId, env);
     },
 };
 
@@ -1118,7 +1154,7 @@ export async function handleMcpRequest(request, env) {
                 capabilities: { tools: { listChanged: false } },
                 serverInfo: SERVER_INFO,
                 instructions:
-                    'Money Tracker ledger tools. On first connect, call get_setup_status; if needsSetup is true, walk the user through choosing categories, a monthly budget, and any recurring items conversationally, then create them with add_category, set_budget, and add_recurring. Use get_month_summary for monthly totals, list_expenses for entries, and add_expense to record spending or income. Amounts are positive numbers; type distinguishes expense from income. Bulk import (import_expenses) is a Pro feature; if it returns UPGRADE_REQUIRED, tell the user to upgrade in the web app instead of retrying.',
+                    'Money Tracker ledger tools. On first connect, call get_setup_status. If needsSetup is true, run this setup wizard conversationally, one step at a time: (1) Categories — show the current categories from get_setup_status (defaults are pre-created), ask which to keep/remove/add, offer common options (food, transport, housing, utilities, shopping, entertainment, health, education, salary/income) if unsure, apply with add_category/delete_category. (2) Budget — show the current monthly budget (a default is pre-set), ask for their monthly budget amount, save with set_budget. (3) Recurring — ask about fixed items (rent, subscriptions, insurance, salary); for each collect title, amount, category, frequency (monthly/yearly), start date and optional end date, create with add_recurring. (4) First entry — invite e.g. "lunch 120" and save with add_expense. (5) Finish — call complete_setup. If the user declines or skips setup at any point, still call complete_setup so the wizard does not run again. Use get_month_summary for monthly totals, list_expenses for entries, and add_expense to record spending or income. Amounts are positive numbers; type distinguishes expense from income. Bulk import (import_expenses) is a Pro feature; if it returns UPGRADE_REQUIRED, tell the user to upgrade in the web app instead of retrying.'
             });
         }
         case 'notifications/initialized':
