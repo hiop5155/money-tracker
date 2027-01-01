@@ -14,7 +14,7 @@
 // every query is scoped by user_id, same as the REST API.
 // ==========================================
 
-import { PAT_PREFIX, checkUserIsPro, verifyPatToken } from './middleware/auth.js';
+import { PAT_PREFIX, checkUserIsPro, ensureUserProStatus, verifyPatToken } from './middleware/auth.js';
 import {
     ACCESS_TOKEN_PREFIX,
     OAUTH_ISSUER,
@@ -494,18 +494,20 @@ const requireMonth = (value, { optional = false } = {}) => {
 const validateEntryFields = (args, { partial = false } = {}) => {
     const fields = {};
     if (!partial || args.amount !== undefined) {
-        const amount = Number(args.amount);
-        if (!Number.isFinite(amount) || amount <= 0) throw new ToolError('amount must be a positive number');
-        fields.amount = amount;
+        if (typeof args.amount !== 'number' || !Number.isFinite(args.amount) || args.amount <= 0) {
+            throw new ToolError('amount must be a positive number');
+        }
+        fields.amount = args.amount;
     }
     if (!partial || args.category !== undefined) {
-        const category = String(args.category ?? '').trim();
+        if (typeof args.category !== 'string') throw new ToolError('category must be a non-empty string up to 100 characters');
+        const category = args.category.trim();
         if (!category || category.length > 100) throw new ToolError('category must be a non-empty string up to 100 characters');
         fields.category = category;
     }
     if (args.date !== undefined) {
-        if (!isRealDate(String(args.date))) throw new ToolError('date must be a real date in YYYY-MM-DD format');
-        fields.date = String(args.date);
+        if (typeof args.date !== 'string' || !isRealDate(args.date)) throw new ToolError('date must be a real date in YYYY-MM-DD format');
+        fields.date = args.date;
     } else if (!partial) {
         fields.date = todayTaipei();
     }
@@ -516,9 +518,9 @@ const validateEntryFields = (args, { partial = false } = {}) => {
         fields.type = 'expense';
     }
     if (args.note !== undefined) {
-        const note = String(args.note);
-        if (note.length > 500) throw new ToolError('note must be at most 500 characters');
-        fields.note = note;
+        if (typeof args.note !== 'string') throw new ToolError('note must be a string up to 500 characters');
+        if (args.note.length > 500) throw new ToolError('note must be at most 500 characters');
+        fields.note = args.note;
     } else if (!partial) {
         fields.note = '';
     }
@@ -568,16 +570,18 @@ const generateRecurringDates = (startDate, endDate, frequency) => {
 const validateRecurringFields = (args, { partial = false } = {}) => {
     const fields = {};
     const text = (key, max) => {
-        const value = String(args[key] ?? '').trim();
+        if (typeof args[key] !== 'string') throw new ToolError(`${key} must be a non-empty string up to ${max} characters`);
+        const value = args[key].trim();
         if (!value || value.length > max) throw new ToolError(`${key} must be a non-empty string up to ${max} characters`);
         fields[key] = value;
     };
     if (!partial || args.title !== undefined) text('title', 100);
     if (!partial || args.category !== undefined) text('category', 100);
     if (!partial || args.amount !== undefined) {
-        const amount = Number(args.amount);
-        if (!Number.isFinite(amount) || amount <= 0) throw new ToolError('amount must be a positive number');
-        fields.amount = amount;
+        if (typeof args.amount !== 'number' || !Number.isFinite(args.amount) || args.amount <= 0) {
+            throw new ToolError('amount must be a positive number');
+        }
+        fields.amount = args.amount;
     }
     if (!partial || args.frequency !== undefined) {
         if (!['monthly', 'yearly'].includes(args.frequency)) {
@@ -587,8 +591,10 @@ const validateRecurringFields = (args, { partial = false } = {}) => {
     }
     for (const key of ['startDate', 'endDate']) {
         if (!partial || args[key] !== undefined) {
-            if (!isRealDate(String(args[key]))) throw new ToolError(`${key} must be a real date in YYYY-MM-DD format`);
-            fields[key] = String(args[key]);
+            if (typeof args[key] !== 'string' || !isRealDate(args[key])) {
+                throw new ToolError(`${key} must be a real date in YYYY-MM-DD format`);
+            }
+            fields[key] = args[key];
         }
     }
     if (args.type !== undefined) {
@@ -598,9 +604,9 @@ const validateRecurringFields = (args, { partial = false } = {}) => {
         fields.type = 'expense';
     }
     if (args.note !== undefined) {
-        const note = String(args.note);
-        if (note.length > 500) throw new ToolError('note must be at most 500 characters');
-        fields.note = note;
+        if (typeof args.note !== 'string') throw new ToolError('note must be a string up to 500 characters');
+        if (args.note.length > 500) throw new ToolError('note must be at most 500 characters');
+        fields.note = args.note;
     } else if (!partial) {
         fields.note = '';
     }
@@ -640,18 +646,34 @@ const validateCategoryLimits = (value) => {
         throw new ToolError('categoryLimits must be an array of at most 100 items');
     }
     return value.map((item) => {
-        const name = String(item?.name ?? '').trim();
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            throw new ToolError('categoryLimits items must be objects');
+        }
+        if (typeof item.name !== 'string') {
+            throw new ToolError('categoryLimits[].name must be a non-empty string up to 100 characters');
+        }
+        const name = item.name.trim();
         if (!name || name.length > 100) throw new ToolError('categoryLimits[].name must be a non-empty string up to 100 characters');
         const limit = { name, monthly: 0, yearly: 0 };
         for (const key of ['monthly', 'yearly']) {
             if (item[key] !== undefined) {
-                const amount = Number(item[key]);
-                if (!Number.isFinite(amount) || amount < 0) throw new ToolError(`categoryLimits[].${key} must be zero or positive`);
-                limit[key] = amount;
+                if (typeof item[key] !== 'number' || !Number.isFinite(item[key]) || item[key] < 0) {
+                    throw new ToolError(`categoryLimits[].${key} must be zero or positive`);
+                }
+                limit[key] = item[key];
             }
         }
         return limit;
     });
+};
+
+const resolveUserPlan = async (db, env, userId) => {
+    const user = await db.prepare('SELECT email, plan_type, plan_expires_at FROM users WHERE id = ?').bind(userId).first();
+    if (!user) return { planType: 'free', isPro: false };
+    const isAdminPro = await ensureUserProStatus(db, env, userId, user.email);
+    if (isAdminPro) return { planType: 'pro_lifetime', isPro: true };
+    const isPro = checkUserIsPro(user);
+    return { planType: isPro ? user.plan_type || 'free' : 'free', isPro };
 };
 
 const listCategoryNames = async (db, userId) => {
@@ -788,9 +810,10 @@ const toolHandlers = {
         };
         for (const key of ['monthly', 'yearly']) {
             if (args[key] !== undefined) {
-                const amount = Number(args[key]);
-                if (!Number.isFinite(amount) || amount < 0) throw new ToolError(`${key} must be zero or positive`);
-                next[key] = amount;
+                if (typeof args[key] !== 'number' || !Number.isFinite(args[key]) || args[key] < 0) {
+                    throw new ToolError(`${key} must be zero or positive`);
+                }
+                next[key] = args[key];
             }
         }
         if (args.categoryLimits !== undefined) next.categoryLimits = validateCategoryLimits(args.categoryLimits);
@@ -856,11 +879,11 @@ const toolHandlers = {
         return { id, deleted: true, deletedFutureEntries: future?.count ?? 0 };
     },
 
-    async import_expenses(db, userId, args) {
+    async import_expenses(db, userId, args, env) {
         // Same entitlement check as REST CSV import (Pro feature); MCP must
         // not bypass the paywall. Fail closed if the plan cannot be verified.
-        const user = await db.prepare('SELECT plan_type, plan_expires_at FROM users WHERE id = ?').bind(userId).first();
-        if (!checkUserIsPro(user)) {
+        const plan = await resolveUserPlan(db, env, userId);
+        if (!plan.isPro) {
             throw new ToolError(
                 'UPGRADE_REQUIRED: bulk import is a Pro feature. Ask the user to upgrade in the Money Tracker web app (Settings > membership) and retry; do not attempt payment through MCP.'
             );
@@ -889,8 +912,12 @@ const toolHandlers = {
                 categoriesCreated.push(fields.category);
             }
         }
-        for (const name of categoriesCreated) {
-            await db.prepare('INSERT INTO categories (id, user_id, name) VALUES (?, ?, ?)').bind(crypto.randomUUID(), userId, name).run();
+        if (categoriesCreated.length > 0) {
+            const catStmt = db.prepare('INSERT INTO categories (id, user_id, name) VALUES (?, ?, ?)');
+            for (let i = 0; i < categoriesCreated.length; i += 50) {
+                const chunk = categoriesCreated.slice(i, i + 50);
+                await db.batch(chunk.map((name) => catStmt.bind(crypto.randomUUID(), userId, name)));
+            }
         }
         const stmt = db.prepare(
             'INSERT INTO expenses (id, user_id, date, category, amount, type, note, recurring_id) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)'
@@ -914,12 +941,12 @@ const toolHandlers = {
         };
     },
 
-    async get_setup_status(db, userId) {
+    async get_setup_status(db, userId, _args, env) {
         const categories = await listCategoryNames(db, userId);
         const budget = await readBudget(db, userId);
         const recurring = await db.prepare('SELECT COUNT(*) AS count FROM recurring_expenses WHERE user_id = ?').bind(userId).first();
         const expenses = await db.prepare('SELECT COUNT(*) AS count FROM expenses WHERE user_id = ?').bind(userId).first();
-        const user = await db.prepare('SELECT plan_type, plan_expires_at FROM users WHERE id = ?').bind(userId).first();
+        const plan = await resolveUserPlan(db, env, userId);
         const suggestedNextSteps = [];
         if (categories.length === 0) {
             suggestedNextSteps.push('Ask the user which categories they use (or offer a default set) and create them with add_category.');
@@ -940,7 +967,7 @@ const toolHandlers = {
             budget,
             recurringCount: recurring?.count ?? 0,
             expenseCount: expenses?.count ?? 0,
-            plan: { planType: user?.plan_type || 'free', isPro: checkUserIsPro(user) },
+            plan,
             suggestedNextSteps,
         };
     },
@@ -1026,9 +1053,17 @@ async function handleToolsCall(env, auth, params) {
             `Insufficient scope: ${name} requires ${tool.requiredScope}. Reconnect with write access to use this tool.`
         );
     }
-    const args = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+    if (params?.arguments !== undefined && (params.arguments === null || typeof params.arguments !== 'object' || Array.isArray(params.arguments))) {
+        return toolErrorResult('arguments must be a JSON object');
+    }
+    const args = params?.arguments || {};
+    for (const [key, value] of Object.entries(args)) {
+        if (value === null) {
+            return toolErrorResult(`${key} must not be null; omit optional fields instead`);
+        }
+    }
     try {
-        const data = await toolHandlers[name](env.DB, auth.userId, args);
+        const data = await toolHandlers[name](env.DB, auth.userId, args, env);
         return toolResult(data);
     } catch (err) {
         if (err instanceof ToolError) return toolErrorResult(err.message);

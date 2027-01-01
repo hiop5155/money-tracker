@@ -487,6 +487,7 @@ describe('MCP full bookkeeping tools', () => {
     };
     const futureDate = (months) => {
         const d = new Date();
+        d.setUTCDate(15);
         d.setUTCMonth(d.getUTCMonth() + months);
         return d.toISOString().split('T')[0];
     };
@@ -536,7 +537,7 @@ describe('MCP full bookkeeping tools', () => {
         assert.equal(empty.isError, true);
     });
 
-    test('recurring lifecycle generates, regenerates future, and keeps history on delete', async () => {
+    test('recurring lifecycle generates, regenerates future, and keeps history on update and delete', async () => {
         const start = futureDate(1);
         const end = futureDate(3);
         const added = await callTool('add_recurring', {
@@ -546,6 +547,11 @@ describe('MCP full bookkeeping tools', () => {
         assert.equal(added.structuredContent.generatedCount, 3);
         const ruleId = added.structuredContent.id;
 
+        // Seed a past entry linked to the same recurring rule to verify history preservation.
+        db.sqlite
+            .prepare('INSERT INTO expenses (id, user_id, date, category, amount, type, note, recurring_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .run('past-rec-1', USER_ID, '2020-01-15', 'housing', 15000, 'expense', '(固定) rent', ruleId);
+
         const listed = await callTool('list_recurring');
         assert.equal(listed.structuredContent.count, 1);
         assert.equal(listed.structuredContent.recurring[0].title, 'rent');
@@ -554,13 +560,15 @@ describe('MCP full bookkeeping tools', () => {
         assert.equal(updated.structuredContent.amount, 16000);
         assert.equal(updated.structuredContent.generatedCount, 3);
         const entries = await callTool('list_expenses', { category: 'housing' });
-        assert.equal(entries.structuredContent.count, 3);
-        assert.ok(entries.structuredContent.expenses.every((e) => e.amount === 16000));
+        assert.equal(entries.structuredContent.count, 4); // 1 past + 3 regenerated future
+        const pastAfterUpdate = entries.structuredContent.expenses.find((e) => e.id === 'past-rec-1');
+        assert.equal(pastAfterUpdate.amount, 15000); // past entry untouched
 
         const deleted = await callTool('delete_recurring', { id: ruleId });
         assert.equal(deleted.structuredContent.deletedFutureEntries, 3);
         const after = await callTool('list_expenses', { category: 'housing' });
-        assert.equal(after.structuredContent.count, 0);
+        assert.equal(after.structuredContent.count, 1);
+        assert.equal(after.structuredContent.expenses[0].id, 'past-rec-1'); // history preserved
 
         const badRange = await callTool('add_recurring', {
             title: 'x', amount: 1, category: 'c', frequency: 'monthly', startDate: end, endDate: start,
