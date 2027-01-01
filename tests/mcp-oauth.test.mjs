@@ -222,7 +222,12 @@ describe('MCP endpoint', () => {
 
         const list = await callMcp(rpc('tools/list', {}), { token: PAT });
         const names = list.json.result.tools.map((t) => t.name);
-        assert.deepEqual(names, ['get_month_summary', 'list_expenses', 'add_expense', 'update_expense', 'delete_expense', 'list_categories']);
+        assert.deepEqual(names, [
+            'get_month_summary', 'list_expenses', 'add_expense', 'update_expense', 'delete_expense', 'list_categories',
+            'add_category', 'delete_category', 'get_budget', 'set_budget',
+            'list_recurring', 'add_recurring', 'update_recurring', 'delete_recurring',
+            'import_expenses', 'get_setup_status',
+        ]);
         for (const tool of list.json.result.tools) {
             assert.ok(tool.inputSchema, `${tool.name} has inputSchema`);
             assert.ok(tool.annotations, `${tool.name} has annotations`);
@@ -471,5 +476,236 @@ describe('OAuth 2.1 flow', () => {
         assert.equal((await callApi('/api/auth/delete', { method: 'DELETE' })).res.status, 200);
         const afterDelete = await callMcp(rpc('ping', {}), { token: accessToken });
         assert.equal(afterDelete.res.status, 401);
+    });
+});
+
+describe('MCP full bookkeeping tools', () => {
+    const callTool = async (name, args = {}, token = PAT) => {
+        const { res, json } = await callMcp(rpc('tools/call', { name, arguments: args }), { token });
+        assert.equal(res.status, 200);
+        return json.result;
+    };
+    const futureDate = (months) => {
+        const d = new Date();
+        d.setUTCDate(15);
+        d.setUTCMonth(d.getUTCMonth() + months);
+        return d.toISOString().split('T')[0];
+    };
+
+    test('category add/delete keeps historical entries with the name', async () => {
+        const added = await callTool('add_category', { name: 'pets' });
+        assert.equal(added.isError, false);
+        assert.ok(added.structuredContent.categories.includes('pets'));
+
+        const duplicate = await callTool('add_category', { name: 'pets' });
+        assert.equal(duplicate.isError, true);
+
+        await callTool('add_expense', { amount: 300, category: 'pets', date: '2027-01-05' });
+        const deleted = await callTool('delete_category', { name: 'pets' });
+        assert.equal(deleted.structuredContent.deleted, true);
+        assert.equal(deleted.structuredContent.entriesKeepingName, 1);
+        assert.ok(!deleted.structuredContent.categories.includes('pets'));
+
+        const listed = await callTool('list_expenses', { category: 'pets' });
+        assert.equal(listed.structuredContent.count, 1); // history kept
+
+        const missing = await callTool('delete_category', { name: 'pets' });
+        assert.equal(missing.isError, true);
+    });
+
+    test('budget get/set round-trip with partial updates and category limits', async () => {
+        const before = await callTool('get_budget');
+        assert.equal(before.structuredContent.isSet, false);
+        assert.equal(before.structuredContent.monthly, null);
+
+        const set = await callTool('set_budget', {
+            monthly: 30000,
+            categoryLimits: [{ name: 'lunch', monthly: 6000 }],
+        });
+        assert.equal(set.isError, false);
+        assert.equal(set.structuredContent.monthly, 30000);
+        assert.equal(set.structuredContent.yearly, 0);
+        assert.deepEqual(set.structuredContent.categoryLimits, [{ name: 'lunch', monthly: 6000, yearly: 0 }]);
+
+        const partial = await callTool('set_budget', { yearly: 360000 });
+        assert.equal(partial.structuredContent.monthly, 30000); // untouched
+        assert.equal(partial.structuredContent.yearly, 360000);
+
+        const invalid = await callTool('set_budget', { monthly: -1 });
+        assert.equal(invalid.isError, true);
+        const empty = await callTool('set_budget', {});
+        assert.equal(empty.isError, true);
+    });
+
+    test('recurring lifecycle generates, regenerates future, and keeps history on update and delete', async () => {
+        const start = futureDate(1);
+        const end = futureDate(3);
+        const added = await callTool('add_recurring', {
+            title: 'rent', amount: 15000, category: 'housing', frequency: 'monthly', startDate: start, endDate: end,
+        });
+        assert.equal(added.isError, false, JSON.stringify(added));
+        assert.equal(added.structuredContent.generatedCount, 3);
+        const ruleId = added.structuredContent.id;
+
+        // Seed a past entry linked to the same recurring rule to verify history preservation.
+        db.sqlite
+            .prepare('INSERT INTO expenses (id, user_id, date, category, amount, type, note, recurring_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            .run('past-rec-1', USER_ID, '2020-01-15', 'housing', 15000, 'expense', '(固定) rent', ruleId);
+
+        const listed = await callTool('list_recurring');
+        assert.equal(listed.structuredContent.count, 1);
+        assert.equal(listed.structuredContent.recurring[0].title, 'rent');
+
+        const updated = await callTool('update_recurring', { id: ruleId, amount: 16000 });
+        assert.equal(updated.structuredContent.amount, 16000);
+        assert.equal(updated.structuredContent.generatedCount, 3);
+        const entries = await callTool('list_expenses', { category: 'housing' });
+        assert.equal(entries.structuredContent.count, 4); // 1 past + 3 regenerated future
+        const pastAfterUpdate = entries.structuredContent.expenses.find((e) => e.id === 'past-rec-1');
+        assert.equal(pastAfterUpdate.amount, 15000); // past entry untouched
+
+        const deleted = await callTool('delete_recurring', { id: ruleId });
+        assert.equal(deleted.structuredContent.deletedFutureEntries, 3);
+        const after = await callTool('list_expenses', { category: 'housing' });
+        assert.equal(after.structuredContent.count, 1);
+        assert.equal(after.structuredContent.expenses[0].id, 'past-rec-1'); // history preserved
+
+        const badRange = await callTool('add_recurring', {
+            title: 'x', amount: 1, category: 'c', frequency: 'monthly', startDate: end, endDate: start,
+        });
+        assert.equal(badRange.isError, true);
+        const badFreq = await callTool('add_recurring', {
+            title: 'x', amount: 1, category: 'c', frequency: 'weekly', startDate: start, endDate: end,
+        });
+        assert.equal(badFreq.isError, true);
+    });
+
+    test('setup status reports wizard state and plan', async () => {
+        const status = await callTool('get_setup_status');
+        const data = status.structuredContent;
+        assert.equal(data.needsSetup, true); // budget not set yet
+        assert.equal(data.categoryCount, 2);
+        assert.equal(data.budget.isSet, false);
+        assert.equal(data.expenseCount, 2);
+        assert.equal(data.plan.isPro, false);
+        assert.ok(data.suggestedNextSteps.length > 0);
+
+        await callTool('set_budget', { monthly: 20000 });
+        const after = await callTool('get_setup_status');
+        assert.equal(after.structuredContent.needsSetup, false);
+    });
+
+    test('import_expenses is Pro-gated like REST CSV import', async () => {
+        const entries = [{ amount: 50, category: 'coffee', date: '2027-01-06' }];
+        const denied = await callTool('import_expenses', { entries });
+        assert.equal(denied.isError, true);
+        assert.match(denied.content[0].text, /UPGRADE_REQUIRED/);
+        const listed = await callTool('list_expenses', { category: 'coffee' });
+        assert.equal(listed.structuredContent.count, 0); // nothing imported
+
+        db.sqlite.exec(`UPDATE users SET plan_type = 'pro_lifetime' WHERE id = '${USER_ID}'`);
+        const ok = await callTool('import_expenses', {
+            entries: [
+                { amount: 50, category: 'coffee', date: '2027-01-06' },
+                { amount: -1, category: 'coffee', date: '2027-01-06' },
+                { amount: 900, category: 'books', date: '2027-01-07', type: 'expense', note: 'novel' },
+            ],
+        });
+        assert.equal(ok.isError, false, JSON.stringify(ok));
+        assert.equal(ok.structuredContent.imported, 2);
+        assert.equal(ok.structuredContent.failed, 1);
+        assert.deepEqual(ok.structuredContent.categoriesCreated.sort(), ['books', 'coffee']);
+        assert.equal(ok.structuredContent.results[1].ok, false);
+    });
+
+    test('read-only OAuth scope cannot use new write tools', async () => {
+        const flow = await authorizeClient({ scope: 'ledger:read' });
+        const tokenRes = await exchangeCode(flow);
+        const readToken = tokenRes.json.access_token;
+        for (const [name, args] of [
+            ['add_category', { name: 'x' }],
+            ['set_budget', { monthly: 1 }],
+            ['add_recurring', { title: 'x', amount: 1, category: 'c', frequency: 'monthly', startDate: '2027-02-01', endDate: '2027-03-01' }],
+            ['import_expenses', { entries: [{ amount: 1, category: 'c' }] }],
+        ]) {
+            const result = await callTool(name, args, readToken);
+            assert.equal(result.isError, true, name);
+            assert.match(result.content[0].text, /Insufficient scope/);
+        }
+        const read = await callTool('get_setup_status', {}, readToken);
+        assert.equal(read.isError, false);
+    });
+
+    test('new tools are scoped to the token owner', async () => {
+        // Other user's recurring rule and category must be invisible/untouchable.
+        db.sqlite.exec(`
+            INSERT INTO categories (id, user_id, name) VALUES ('cat-other', '${OTHER_USER_ID}', 'secret-cat');
+            INSERT INTO recurring_expenses (id, user_id, title, amount, category, frequency, start_date, end_date, note, type)
+            VALUES ('rec-other', '${OTHER_USER_ID}', 'theirs', 1, 'secret-cat', 'monthly', '2027-02-01', '2027-03-01', '', 'expense');
+        `);
+        const listed = await callTool('list_recurring');
+        assert.equal(listed.structuredContent.count, 0);
+        const delRule = await callTool('delete_recurring', { id: 'rec-other' });
+        assert.equal(delRule.isError, true);
+        const delCat = await callTool('delete_category', { name: 'secret-cat' });
+        assert.equal(delCat.isError, true);
+        const row = db.sqlite.prepare("SELECT COUNT(*) AS c FROM recurring_expenses WHERE id = 'rec-other'").get();
+        assert.equal(row.c, 1);
+    });
+
+    test('rejects null and wrong-type arguments across MCP tools', async () => {
+        const nullNote = await callTool('add_expense', { amount: 100, category: 'lunch', note: null });
+        assert.equal(nullNote.isError, true);
+
+        await callTool('set_budget', { monthly: 25000 });
+        const nullBudget = await callTool('set_budget', { monthly: null });
+        assert.equal(nullBudget.isError, true);
+        const emptyStrBudget = await callTool('set_budget', { monthly: '' });
+        assert.equal(emptyStrBudget.isError, true);
+        const badCatLimit = await callTool('set_budget', { categoryLimits: [{ name: 'lunch', monthly: null }] });
+        assert.equal(badCatLimit.isError, true);
+        // Existing budget must remain intact
+        const budgetAfter = await callTool('get_budget');
+        assert.equal(budgetAfter.structuredContent.monthly, 25000);
+
+        const nullMonth = await callTool('list_expenses', { month: null });
+        assert.equal(nullMonth.isError, true);
+
+        const nullRecNote = await callTool('add_recurring', {
+            title: 'sub', amount: 100, category: 'lunch', frequency: 'monthly',
+            startDate: futureDate(1), endDate: futureDate(2), note: null,
+        });
+        assert.equal(nullRecNote.isError, true);
+
+        // Nested null note in import_expenses is rejected per-row (not stored as "null")
+        db.sqlite.exec(`UPDATE users SET plan_type = 'pro_lifetime' WHERE id = '${USER_ID}'`);
+        const importRes = await callTool('import_expenses', {
+            entries: [{ amount: 50, category: 'lunch', date: '2027-01-06', note: null }],
+        });
+        assert.equal(importRes.isError, false);
+        assert.equal(importRes.structuredContent.imported, 0);
+        assert.equal(importRes.structuredContent.failed, 1);
+    });
+
+    test('PRO_ADMIN_EMAILS grants Pro in get_setup_status and import_expenses, while expired Pro fails closed as free', async () => {
+        // Expired pro_monthly must report isPro: false, planType: 'free', and reject import_expenses
+        db.sqlite.exec(`UPDATE users SET plan_type = 'pro_monthly', plan_expires_at = '2020-01-01T00:00:00.000Z' WHERE id = '${USER_ID}'`);
+        const expiredStatus = await callTool('get_setup_status');
+        assert.deepEqual(expiredStatus.structuredContent.plan, { planType: 'free', isPro: false });
+        const expiredImport = await callTool('import_expenses', {
+            entries: [{ amount: 50, category: 'lunch', date: '2027-01-06' }],
+        });
+        assert.equal(expiredImport.isError, true);
+        assert.match(expiredImport.content[0].text, /UPGRADE_REQUIRED/);
+
+        // PRO_ADMIN_EMAILS elevates user to pro_lifetime automatically
+        env.PRO_ADMIN_EMAILS = 'user1@example.com';
+        const adminStatus = await callTool('get_setup_status');
+        assert.deepEqual(adminStatus.structuredContent.plan, { planType: 'pro_lifetime', isPro: true });
+        const adminImport = await callTool('import_expenses', {
+            entries: [{ amount: 50, category: 'admin-cat', date: '2027-01-06' }],
+        });
+        assert.equal(adminImport.isError, false);
+        assert.equal(adminImport.structuredContent.imported, 1);
     });
 });

@@ -19,9 +19,39 @@ each user authorizes access to **their own** account only.
 | `add_expense` | Add an entry (`amount`, `category`, optional `date`/`type`/`note`) | `ledger:write` |
 | `update_expense` | Update fields of an entry by `id` | `ledger:write` |
 | `delete_expense` | Delete an entry by `id` | `ledger:write` |
+| `add_category` | Add a category | `ledger:write` |
+| `delete_category` | Delete a category; existing entries keep the category name as text | `ledger:write` |
+| `get_budget` | Monthly/yearly budget and per-category limits (`isSet: false` if never saved) | `ledger:read` |
+| `set_budget` | Update budget fields; `categoryLimits` replaces the whole list | `ledger:write` |
+| `list_recurring` | List recurring (fixed) income/expense rules | `ledger:read` |
+| `add_recurring` | Add a monthly/yearly recurring rule; occurrences are generated immediately | `ledger:write` |
+| `update_recurring` | Update a rule; future generated entries are regenerated, history is kept | `ledger:write` |
+| `delete_recurring` | Delete a rule and its future generated entries; history is kept | `ledger:write` |
+| `import_expenses` | Bulk-import up to 500 entries from a structured array (**Pro feature**) | `ledger:write` |
+| `get_setup_status` | Categories, budget, recurring/entry counts, and plan — for first-connect setup | `ledger:read` |
 
 Amounts are positive numbers; `type` (`expense` / `income`) carries the sign.
 Dates use `YYYY-MM-DD`; defaults use the Asia/Taipei timezone.
+
+Plan gating matches the web app: bulk import (`import_expenses`, the MCP
+equivalent of CSV import) requires a Pro plan and returns an
+`UPGRADE_REQUIRED` tool error for free accounts. Categories, budgets, and
+recurring rules have no plan restriction, same as the REST API. Upgrading
+happens in the web app (Settings → membership); MCP never takes payment.
+
+## First-connect setup wizard
+
+Agents should call `get_setup_status` when connecting for the first time. If
+`needsSetup` is true, walk the user through setup conversationally:
+
+1. Ask which categories they use (or offer a default set) → `add_category`
+2. Ask for a monthly budget → `set_budget`
+3. Ask about fixed recurring items (rent, subscriptions, salary) →
+   `add_recurring`
+4. Invite them to record their first entry with `add_expense`
+
+The server `instructions` returned by `initialize` describe the same flow, so
+clients pick it up automatically.
 
 Neither PATs nor OAuth tokens can manage API tokens, delete your account, or
 access payment settings. Those operations require your normal login.

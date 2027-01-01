@@ -14,7 +14,7 @@
 // every query is scoped by user_id, same as the REST API.
 // ==========================================
 
-import { PAT_PREFIX, verifyPatToken } from './middleware/auth.js';
+import { PAT_PREFIX, checkUserIsPro, ensureUserProStatus, verifyPatToken } from './middleware/auth.js';
 import {
     ACCESS_TOKEN_PREFIX,
     OAUTH_ISSUER,
@@ -37,6 +37,19 @@ const expenseProperties = {
     amount: { type: 'number', description: 'Positive amount in the account currency (TWD)' },
     type: { type: 'string', enum: ['expense', 'income'], description: 'Entry type' },
     note: { type: 'string', description: 'Free-text note, may be empty' },
+};
+
+
+const recurringProperties = {
+    id: { type: 'string', description: 'Recurring rule ID' },
+    title: { type: 'string' },
+    amount: { type: 'number' },
+    category: { type: 'string' },
+    frequency: { type: 'string', enum: ['monthly', 'yearly'] },
+    startDate: { type: 'string', description: 'YYYY-MM-DD' },
+    endDate: { type: 'string', description: 'YYYY-MM-DD' },
+    type: { type: 'string', enum: ['expense', 'income'] },
+    note: { type: 'string' },
 };
 
 export const TOOLS = [
@@ -180,6 +193,270 @@ export const TOOLS = [
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         requiredScope: SCOPE_READ,
     },
+    {
+        name: 'add_category',
+        title: 'Add category',
+        description: 'Add a ledger category for the user. Fails if the category already exists.',
+        inputSchema: {
+            type: 'object',
+            properties: { name: { type: 'string', minLength: 1, maxLength: 100, description: 'Category name' } },
+            required: ['name'],
+            additionalProperties: false,
+        },
+        outputSchema: {
+            type: 'object',
+            properties: { name: { type: 'string' }, categories: { type: 'array', items: { type: 'string' } } },
+            required: ['name', 'categories'],
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        requiredScope: SCOPE_WRITE,
+    },
+    {
+        name: 'delete_category',
+        title: 'Delete category',
+        description:
+            'Delete a ledger category by name. Existing entries keep their category name as plain text (same as the REST API); only the category itself is removed, so historical records are not deleted or renamed.',
+        inputSchema: {
+            type: 'object',
+            properties: { name: { type: 'string', minLength: 1, maxLength: 100, description: 'Category name to delete' } },
+            required: ['name'],
+            additionalProperties: false,
+        },
+        outputSchema: {
+            type: 'object',
+            properties: {
+                name: { type: 'string' },
+                deleted: { type: 'boolean' },
+                entriesKeepingName: { type: 'integer', description: 'Existing entries that still carry this category name' },
+                categories: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['name', 'deleted', 'entriesKeepingName', 'categories'],
+        },
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        requiredScope: SCOPE_WRITE,
+    },
+    {
+        name: 'get_budget',
+        title: 'Get budget',
+        description:
+            'Get the budget settings: monthly and yearly totals plus optional per-category limits. isSet is false when the user has never saved a budget (values are null then).',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        outputSchema: {
+            type: 'object',
+            properties: {
+                isSet: { type: 'boolean' },
+                monthly: { type: ['number', 'null'] },
+                yearly: { type: ['number', 'null'] },
+                categoryLimits: { type: 'array', items: { type: 'object' } },
+            },
+            required: ['isSet', 'monthly', 'yearly', 'categoryLimits'],
+        },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        requiredScope: SCOPE_READ,
+    },
+    {
+        name: 'set_budget',
+        title: 'Set budget',
+        description:
+            'Set budget values. Only provided fields change; categoryLimits replaces the whole per-category limit list when provided. Amounts must be zero or positive (0 means no limit set for that period in the web UI).',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                monthly: { type: 'number', minimum: 0, description: 'Monthly budget total' },
+                yearly: { type: 'number', minimum: 0, description: 'Yearly budget total' },
+                categoryLimits: {
+                    type: 'array',
+                    maxItems: 100,
+                    description: 'Per-category limits; replaces the existing list',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            name: { type: 'string', minLength: 1, maxLength: 100 },
+                            monthly: { type: 'number', minimum: 0 },
+                            yearly: { type: 'number', minimum: 0 },
+                        },
+                        required: ['name'],
+                        additionalProperties: false,
+                    },
+                },
+            },
+            additionalProperties: false,
+        },
+        outputSchema: {
+            type: 'object',
+            properties: {
+                isSet: { type: 'boolean' },
+                monthly: { type: 'number' },
+                yearly: { type: 'number' },
+                categoryLimits: { type: 'array', items: { type: 'object' } },
+            },
+            required: ['isSet', 'monthly', 'yearly', 'categoryLimits'],
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        requiredScope: SCOPE_WRITE,
+    },
+    {
+        name: 'list_recurring',
+        title: 'List recurring rules',
+        description: 'List recurring (fixed) income/expense rules, newest first.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        outputSchema: {
+            type: 'object',
+            properties: {
+                recurring: { type: 'array', items: { type: 'object', properties: recurringProperties } },
+                count: { type: 'integer' },
+            },
+            required: ['recurring', 'count'],
+        },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        requiredScope: SCOPE_READ,
+    },
+    {
+        name: 'add_recurring',
+        title: 'Add recurring rule',
+        description:
+            'Add a recurring rule (e.g. rent, subscriptions, salary). Entries are generated immediately for every occurrence between startDate and endDate, same as the web UI. Frequency is monthly or yearly.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                title: { type: 'string', minLength: 1, maxLength: 100, description: 'Rule title, e.g. rent' },
+                amount: { type: 'number', exclusiveMinimum: 0 },
+                category: { type: 'string', minLength: 1, maxLength: 100 },
+                frequency: { type: 'string', enum: ['monthly', 'yearly'] },
+                startDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'First occurrence, YYYY-MM-DD' },
+                endDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Last possible occurrence, YYYY-MM-DD' },
+                type: { type: 'string', enum: ['expense', 'income'], description: 'Defaults to expense' },
+                note: { type: 'string', maxLength: 500 },
+            },
+            required: ['title', 'amount', 'category', 'frequency', 'startDate', 'endDate'],
+            additionalProperties: false,
+        },
+        outputSchema: {
+            type: 'object',
+            properties: { ...recurringProperties, generatedCount: { type: 'integer' } },
+            required: ['id', 'title', 'amount', 'category', 'frequency', 'startDate', 'endDate', 'generatedCount'],
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        requiredScope: SCOPE_WRITE,
+    },
+    {
+        name: 'update_recurring',
+        title: 'Update recurring rule',
+        description:
+            'Update a recurring rule by ID. Only provided fields change. Future generated entries (after today, Asia/Taipei) are deleted and regenerated from the updated rule; today and past entries are kept as history.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string', description: 'Recurring rule ID' },
+                title: { type: 'string', minLength: 1, maxLength: 100 },
+                amount: { type: 'number', exclusiveMinimum: 0 },
+                category: { type: 'string', minLength: 1, maxLength: 100 },
+                frequency: { type: 'string', enum: ['monthly', 'yearly'] },
+                startDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+                endDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+                type: { type: 'string', enum: ['expense', 'income'] },
+                note: { type: 'string', maxLength: 500 },
+            },
+            required: ['id'],
+            additionalProperties: false,
+        },
+        outputSchema: {
+            type: 'object',
+            properties: { ...recurringProperties, generatedCount: { type: 'integer' } },
+            required: ['id', 'title', 'amount', 'category', 'frequency', 'startDate', 'endDate', 'generatedCount'],
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        requiredScope: SCOPE_WRITE,
+    },
+    {
+        name: 'delete_recurring',
+        title: 'Delete recurring rule',
+        description:
+            'Delete a recurring rule by ID. Only future generated entries (after today, Asia/Taipei) are removed; today and past entries stay as history.',
+        inputSchema: {
+            type: 'object',
+            properties: { id: { type: 'string', description: 'Recurring rule ID' } },
+            required: ['id'],
+            additionalProperties: false,
+        },
+        outputSchema: {
+            type: 'object',
+            properties: {
+                id: { type: 'string' },
+                deleted: { type: 'boolean' },
+                deletedFutureEntries: { type: 'integer' },
+            },
+            required: ['id', 'deleted', 'deletedFutureEntries'],
+        },
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        requiredScope: SCOPE_WRITE,
+    },
+    {
+        name: 'import_expenses',
+        title: 'Import expenses',
+        description:
+            'Bulk-import ledger entries from a structured array (the MCP equivalent of CSV import). Pro feature: free accounts are rejected with an upgrade message, same as the REST CSV import. Each row is validated independently and reported in results; missing categories are created automatically. Not idempotent: importing the same rows twice creates duplicates, so do not retry a successful import.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                entries: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 500,
+                    description: 'Entries to import (max 500 per call)',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            amount: { type: 'number', exclusiveMinimum: 0 },
+                            category: { type: 'string', minLength: 1, maxLength: 100 },
+                            date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'YYYY-MM-DD; defaults to today (Asia/Taipei)' },
+                            type: { type: 'string', enum: ['expense', 'income'], description: 'Defaults to expense' },
+                            note: { type: 'string', maxLength: 500 },
+                        },
+                        required: ['amount', 'category'],
+                        additionalProperties: false,
+                    },
+                },
+            },
+            required: ['entries'],
+            additionalProperties: false,
+        },
+        outputSchema: {
+            type: 'object',
+            properties: {
+                imported: { type: 'integer' },
+                failed: { type: 'integer' },
+                categoriesCreated: { type: 'array', items: { type: 'string' } },
+                results: { type: 'array', items: { type: 'object' } },
+            },
+            required: ['imported', 'failed', 'categoriesCreated', 'results'],
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        requiredScope: SCOPE_WRITE,
+    },
+    {
+        name: 'get_setup_status',
+        title: 'Get setup status',
+        description:
+            'Check whether the account is set up: categories, budget, recurring rules, entry count, and plan. Call this on first connect; if needsSetup is true, walk the user through choosing categories, a monthly budget, and any recurring items conversationally, then create them with add_category, set_budget, and add_recurring.',
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        outputSchema: {
+            type: 'object',
+            properties: {
+                needsSetup: { type: 'boolean' },
+                categories: { type: 'array', items: { type: 'string' } },
+                categoryCount: { type: 'integer' },
+                budget: { type: 'object' },
+                recurringCount: { type: 'integer' },
+                expenseCount: { type: 'integer' },
+                plan: { type: 'object' },
+                suggestedNextSteps: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['needsSetup', 'categories', 'categoryCount', 'budget', 'recurringCount', 'expenseCount', 'plan', 'suggestedNextSteps'],
+        },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        requiredScope: SCOPE_READ,
+    },
 ];
 
 const publicTool = ({ requiredScope, ...tool }) => tool;
@@ -217,18 +494,20 @@ const requireMonth = (value, { optional = false } = {}) => {
 const validateEntryFields = (args, { partial = false } = {}) => {
     const fields = {};
     if (!partial || args.amount !== undefined) {
-        const amount = Number(args.amount);
-        if (!Number.isFinite(amount) || amount <= 0) throw new ToolError('amount must be a positive number');
-        fields.amount = amount;
+        if (typeof args.amount !== 'number' || !Number.isFinite(args.amount) || args.amount <= 0) {
+            throw new ToolError('amount must be a positive number');
+        }
+        fields.amount = args.amount;
     }
     if (!partial || args.category !== undefined) {
-        const category = String(args.category ?? '').trim();
+        if (typeof args.category !== 'string') throw new ToolError('category must be a non-empty string up to 100 characters');
+        const category = args.category.trim();
         if (!category || category.length > 100) throw new ToolError('category must be a non-empty string up to 100 characters');
         fields.category = category;
     }
     if (args.date !== undefined) {
-        if (!isRealDate(String(args.date))) throw new ToolError('date must be a real date in YYYY-MM-DD format');
-        fields.date = String(args.date);
+        if (typeof args.date !== 'string' || !isRealDate(args.date)) throw new ToolError('date must be a real date in YYYY-MM-DD format');
+        fields.date = args.date;
     } else if (!partial) {
         fields.date = todayTaipei();
     }
@@ -239,9 +518,9 @@ const validateEntryFields = (args, { partial = false } = {}) => {
         fields.type = 'expense';
     }
     if (args.note !== undefined) {
-        const note = String(args.note);
-        if (note.length > 500) throw new ToolError('note must be at most 500 characters');
-        fields.note = note;
+        if (typeof args.note !== 'string') throw new ToolError('note must be a string up to 500 characters');
+        if (args.note.length > 500) throw new ToolError('note must be at most 500 characters');
+        fields.note = args.note;
     } else if (!partial) {
         fields.note = '';
     }
@@ -256,6 +535,151 @@ const mapExpense = (row) => ({
     type: row.type || 'expense',
     note: row.note || '',
 });
+
+
+const mapRecurring = (row) => ({
+    id: row.id,
+    title: row.title,
+    amount: row.amount,
+    category: row.category,
+    frequency: row.frequency,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    type: row.type || 'expense',
+    note: row.note || '',
+});
+
+// Same occurrence generation as the REST recurring routes.
+const generateRecurringDates = (startDate, endDate, frequency) => {
+    const dates = [];
+    let current = new Date(`${startDate}T00:00:00Z`);
+    const end = new Date(`${endDate}T00:00:00Z`);
+    while (current <= end) {
+        dates.push(current.toISOString().split('T')[0]);
+        if (dates.length > 600) {
+            throw new ToolError('Recurring range generates more than 600 entries; shorten the range');
+        }
+        const next = new Date(current);
+        if (frequency === 'monthly') next.setUTCMonth(next.getUTCMonth() + 1);
+        else next.setUTCFullYear(next.getUTCFullYear() + 1);
+        current = next;
+    }
+    return dates;
+};
+
+const validateRecurringFields = (args, { partial = false } = {}) => {
+    const fields = {};
+    const text = (key, max) => {
+        if (typeof args[key] !== 'string') throw new ToolError(`${key} must be a non-empty string up to ${max} characters`);
+        const value = args[key].trim();
+        if (!value || value.length > max) throw new ToolError(`${key} must be a non-empty string up to ${max} characters`);
+        fields[key] = value;
+    };
+    if (!partial || args.title !== undefined) text('title', 100);
+    if (!partial || args.category !== undefined) text('category', 100);
+    if (!partial || args.amount !== undefined) {
+        if (typeof args.amount !== 'number' || !Number.isFinite(args.amount) || args.amount <= 0) {
+            throw new ToolError('amount must be a positive number');
+        }
+        fields.amount = args.amount;
+    }
+    if (!partial || args.frequency !== undefined) {
+        if (!['monthly', 'yearly'].includes(args.frequency)) {
+            throw new ToolError('frequency must be "monthly" or "yearly"');
+        }
+        fields.frequency = args.frequency;
+    }
+    for (const key of ['startDate', 'endDate']) {
+        if (!partial || args[key] !== undefined) {
+            if (typeof args[key] !== 'string' || !isRealDate(args[key])) {
+                throw new ToolError(`${key} must be a real date in YYYY-MM-DD format`);
+            }
+            fields[key] = args[key];
+        }
+    }
+    if (args.type !== undefined) {
+        if (!['expense', 'income'].includes(args.type)) throw new ToolError('type must be "expense" or "income"');
+        fields.type = args.type;
+    } else if (!partial) {
+        fields.type = 'expense';
+    }
+    if (args.note !== undefined) {
+        if (typeof args.note !== 'string') throw new ToolError('note must be a string up to 500 characters');
+        if (args.note.length > 500) throw new ToolError('note must be at most 500 characters');
+        fields.note = args.note;
+    } else if (!partial) {
+        fields.note = '';
+    }
+    return fields;
+};
+
+const insertGeneratedEntries = async (db, userId, rule, dates) => {
+    if (dates.length === 0) return 0;
+    const stmt = db.prepare(
+        'INSERT INTO expenses (id, user_id, date, category, amount, note, recurring_id, type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    const note = `(固定) ${rule.note || rule.title}`;
+    // D1 batch in chunks, same as CSV import.
+    for (let i = 0; i < dates.length; i += 50) {
+        const chunk = dates.slice(i, i + 50);
+        await db.batch(
+            chunk.map((date) =>
+                stmt.bind(crypto.randomUUID(), userId, date, rule.category, rule.amount, note, rule.id, rule.type)
+            )
+        );
+    }
+    return dates.length;
+};
+
+const readBudget = async (db, userId) => {
+    const row = await db.prepare('SELECT * FROM budgets WHERE user_id = ?').bind(userId).first();
+    if (!row) return { isSet: false, monthly: null, yearly: null, categoryLimits: [] };
+    let limits = [];
+    try {
+        limits = JSON.parse(row.category_limits || '[]');
+    } catch {}
+    return { isSet: true, monthly: row.monthly, yearly: row.yearly, categoryLimits: Array.isArray(limits) ? limits : [] };
+};
+
+const validateCategoryLimits = (value) => {
+    if (!Array.isArray(value) || value.length > 100) {
+        throw new ToolError('categoryLimits must be an array of at most 100 items');
+    }
+    return value.map((item) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+            throw new ToolError('categoryLimits items must be objects');
+        }
+        if (typeof item.name !== 'string') {
+            throw new ToolError('categoryLimits[].name must be a non-empty string up to 100 characters');
+        }
+        const name = item.name.trim();
+        if (!name || name.length > 100) throw new ToolError('categoryLimits[].name must be a non-empty string up to 100 characters');
+        const limit = { name, monthly: 0, yearly: 0 };
+        for (const key of ['monthly', 'yearly']) {
+            if (item[key] !== undefined) {
+                if (typeof item[key] !== 'number' || !Number.isFinite(item[key]) || item[key] < 0) {
+                    throw new ToolError(`categoryLimits[].${key} must be zero or positive`);
+                }
+                limit[key] = item[key];
+            }
+        }
+        return limit;
+    });
+};
+
+const resolveUserPlan = async (db, env, userId) => {
+    const initial = await db.prepare('SELECT email, plan_type, plan_expires_at FROM users WHERE id = ?').bind(userId).first();
+    if (!initial) return { planType: 'free', isPro: false };
+    await ensureUserProStatus(db, env, userId, initial.email);
+    const user = await db.prepare('SELECT plan_type, plan_expires_at FROM users WHERE id = ?').bind(userId).first();
+    const isPro = checkUserIsPro(user);
+    return { planType: isPro ? user.plan_type || 'free' : 'free', isPro };
+};
+
+const listCategoryNames = async (db, userId) => {
+    const { results } = await db.prepare('SELECT name FROM categories WHERE user_id = ? ORDER BY name').bind(userId).all();
+    return (results || []).map((row) => row.name);
+};
 
 // ---------------------------------------------------------------------------
 // Tool implementations (all queries scoped by user_id)
@@ -346,6 +770,207 @@ const toolHandlers = {
             .all();
         return { categories: (results || []).map((row) => row.name) };
     },
+
+    async add_category(db, userId, args) {
+        const name = String(args.name ?? '').trim();
+        if (!name || name.length > 100) throw new ToolError('name must be a non-empty string up to 100 characters');
+        const existing = await db.prepare('SELECT id FROM categories WHERE user_id = ? AND name = ?').bind(userId, name).first();
+        if (existing) throw new ToolError(`Category already exists: ${name}`);
+        await db.prepare('INSERT INTO categories (id, user_id, name) VALUES (?, ?, ?)').bind(crypto.randomUUID(), userId, name).run();
+        return { name, categories: await listCategoryNames(db, userId) };
+    },
+
+    async delete_category(db, userId, args) {
+        const name = String(args.name ?? '').trim();
+        if (!name) throw new ToolError('name is required');
+        const kept = await db.prepare('SELECT COUNT(*) AS count FROM expenses WHERE user_id = ? AND category = ?').bind(userId, name).first();
+        const result = await db.prepare('DELETE FROM categories WHERE name = ? AND user_id = ?').bind(name, userId).run();
+        if (!result.meta?.changes) throw new ToolError('Category not found');
+        return {
+            name,
+            deleted: true,
+            entriesKeepingName: kept?.count ?? 0,
+            categories: await listCategoryNames(db, userId),
+        };
+    },
+
+    async get_budget(db, userId) {
+        return readBudget(db, userId);
+    },
+
+    async set_budget(db, userId, args) {
+        if (args.monthly === undefined && args.yearly === undefined && args.categoryLimits === undefined) {
+            throw new ToolError('Provide at least one of monthly, yearly, or categoryLimits');
+        }
+        const current = await readBudget(db, userId);
+        const next = {
+            monthly: current.monthly ?? 0,
+            yearly: current.yearly ?? 0,
+            categoryLimits: current.categoryLimits,
+        };
+        for (const key of ['monthly', 'yearly']) {
+            if (args[key] !== undefined) {
+                if (typeof args[key] !== 'number' || !Number.isFinite(args[key]) || args[key] < 0) {
+                    throw new ToolError(`${key} must be zero or positive`);
+                }
+                next[key] = args[key];
+            }
+        }
+        if (args.categoryLimits !== undefined) next.categoryLimits = validateCategoryLimits(args.categoryLimits);
+        await db.prepare(`
+            INSERT INTO budgets (id, user_id, monthly, yearly, category_limits)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                monthly = excluded.monthly,
+                yearly = excluded.yearly,
+                category_limits = excluded.category_limits
+        `).bind(crypto.randomUUID(), userId, next.monthly, next.yearly, JSON.stringify(next.categoryLimits)).run();
+        return { isSet: true, ...next };
+    },
+
+    async list_recurring(db, userId) {
+        const { results } = await db.prepare(
+            'SELECT * FROM recurring_expenses WHERE user_id = ? ORDER BY created_at DESC'
+        ).bind(userId).all();
+        const recurring = (results || []).map(mapRecurring);
+        return { recurring, count: recurring.length };
+    },
+
+    async add_recurring(db, userId, args) {
+        const fields = validateRecurringFields(args);
+        if (fields.startDate > fields.endDate) throw new ToolError('startDate must be on or before endDate');
+        const dates = generateRecurringDates(fields.startDate, fields.endDate, fields.frequency);
+        const rule = { id: crypto.randomUUID(), ...fields };
+        await db.prepare(
+            'INSERT INTO recurring_expenses (id, user_id, title, amount, category, frequency, start_date, end_date, note, type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(rule.id, userId, rule.title, rule.amount, rule.category, rule.frequency, rule.startDate, rule.endDate, rule.note, rule.type).run();
+        const generatedCount = await insertGeneratedEntries(db, userId, rule, dates);
+        return { ...rule, generatedCount };
+    },
+
+    async update_recurring(db, userId, args) {
+        const id = String(args.id || '');
+        if (!id) throw new ToolError('id is required');
+        const existing = await db.prepare('SELECT * FROM recurring_expenses WHERE id = ? AND user_id = ?').bind(id, userId).first();
+        if (!existing) throw new ToolError('Recurring rule not found');
+        const fields = validateRecurringFields(args, { partial: true });
+        const rule = { ...mapRecurring(existing), ...fields };
+        if (rule.startDate > rule.endDate) throw new ToolError('startDate must be on or before endDate');
+        const today = todayTaipei();
+        const futureDates = generateRecurringDates(rule.startDate, rule.endDate, rule.frequency).filter((d) => d > today);
+        await db.prepare(
+            'UPDATE recurring_expenses SET title = ?, amount = ?, category = ?, frequency = ?, start_date = ?, end_date = ?, note = ?, type = ? WHERE id = ? AND user_id = ?'
+        ).bind(rule.title, rule.amount, rule.category, rule.frequency, rule.startDate, rule.endDate, rule.note, rule.type, id, userId).run();
+        await db.prepare('DELETE FROM expenses WHERE recurring_id = ? AND user_id = ? AND date > ?').bind(id, userId, today).run();
+        const generatedCount = await insertGeneratedEntries(db, userId, rule, futureDates);
+        return { ...rule, generatedCount };
+    },
+
+    async delete_recurring(db, userId, args) {
+        const id = String(args.id || '');
+        if (!id) throw new ToolError('id is required');
+        const today = todayTaipei();
+        const future = await db.prepare(
+            'SELECT COUNT(*) AS count FROM expenses WHERE recurring_id = ? AND user_id = ? AND date > ?'
+        ).bind(id, userId, today).first();
+        const result = await db.prepare('DELETE FROM recurring_expenses WHERE id = ? AND user_id = ?').bind(id, userId).run();
+        if (!result.meta?.changes) throw new ToolError('Recurring rule not found');
+        await db.prepare('DELETE FROM expenses WHERE recurring_id = ? AND user_id = ? AND date > ?').bind(id, userId, today).run();
+        return { id, deleted: true, deletedFutureEntries: future?.count ?? 0 };
+    },
+
+    async import_expenses(db, userId, args, env) {
+        // Same entitlement check as REST CSV import (Pro feature); MCP must
+        // not bypass the paywall. Fail closed if the plan cannot be verified.
+        const plan = await resolveUserPlan(db, env, userId);
+        if (!plan.isPro) {
+            throw new ToolError(
+                'UPGRADE_REQUIRED: bulk import is a Pro feature. Ask the user to upgrade in the Money Tracker web app (Settings > membership) and retry; do not attempt payment through MCP.'
+            );
+        }
+        const entries = args.entries;
+        if (!Array.isArray(entries) || entries.length === 0 || entries.length > 500) {
+            throw new ToolError('entries must be an array of 1 to 500 items');
+        }
+        const results = [];
+        const valid = [];
+        entries.forEach((entry, index) => {
+            try {
+                if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+                    throw new ToolError('entry must be an object');
+                }
+                valid.push({ index, fields: validateEntryFields(entry) });
+            } catch (err) {
+                results.push({ index, ok: false, error: err instanceof ToolError ? err.message : 'invalid entry' });
+            }
+        });
+        const existingCategories = new Set(await listCategoryNames(db, userId));
+        const categoriesCreated = [];
+        for (const { fields } of valid) {
+            if (!existingCategories.has(fields.category)) {
+                existingCategories.add(fields.category);
+                categoriesCreated.push(fields.category);
+            }
+        }
+        if (categoriesCreated.length > 0) {
+            const catStmt = db.prepare('INSERT INTO categories (id, user_id, name) VALUES (?, ?, ?)');
+            for (let i = 0; i < categoriesCreated.length; i += 50) {
+                const chunk = categoriesCreated.slice(i, i + 50);
+                await db.batch(chunk.map((name) => catStmt.bind(crypto.randomUUID(), userId, name)));
+            }
+        }
+        const stmt = db.prepare(
+            'INSERT INTO expenses (id, user_id, date, category, amount, type, note, recurring_id) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)'
+        );
+        const inserted = valid.map(({ index, fields }) => ({ index, id: crypto.randomUUID(), fields }));
+        for (let i = 0; i < inserted.length; i += 50) {
+            const chunk = inserted.slice(i, i + 50);
+            await db.batch(
+                chunk.map(({ id, fields }) =>
+                    stmt.bind(id, userId, fields.date, fields.category, fields.amount, fields.type, fields.note)
+                )
+            );
+        }
+        for (const { index, id } of inserted) results.push({ index, ok: true, id });
+        results.sort((a, b) => a.index - b.index);
+        return {
+            imported: inserted.length,
+            failed: results.length - inserted.length,
+            categoriesCreated,
+            results,
+        };
+    },
+
+    async get_setup_status(db, userId, _args, env) {
+        const categories = await listCategoryNames(db, userId);
+        const budget = await readBudget(db, userId);
+        const recurring = await db.prepare('SELECT COUNT(*) AS count FROM recurring_expenses WHERE user_id = ?').bind(userId).first();
+        const expenses = await db.prepare('SELECT COUNT(*) AS count FROM expenses WHERE user_id = ?').bind(userId).first();
+        const plan = await resolveUserPlan(db, env, userId);
+        const suggestedNextSteps = [];
+        if (categories.length === 0) {
+            suggestedNextSteps.push('Ask the user which categories they use (or offer a default set) and create them with add_category.');
+        }
+        if (!budget.isSet) {
+            suggestedNextSteps.push('Ask the user for a monthly budget and save it with set_budget.');
+        }
+        if ((recurring?.count ?? 0) === 0) {
+            suggestedNextSteps.push('Ask whether they have fixed recurring items (rent, subscriptions, salary) and add them with add_recurring.');
+        }
+        if ((expenses?.count ?? 0) === 0) {
+            suggestedNextSteps.push('Invite the user to record their first entry, e.g. "lunch 120".');
+        }
+        return {
+            needsSetup: categories.length === 0 || !budget.isSet,
+            categories,
+            categoryCount: categories.length,
+            budget,
+            recurringCount: recurring?.count ?? 0,
+            expenseCount: expenses?.count ?? 0,
+            plan,
+            suggestedNextSteps,
+        };
+    },
 };
 
 // ---------------------------------------------------------------------------
@@ -428,9 +1053,17 @@ async function handleToolsCall(env, auth, params) {
             `Insufficient scope: ${name} requires ${tool.requiredScope}. Reconnect with write access to use this tool.`
         );
     }
-    const args = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+    if (params?.arguments !== undefined && (params.arguments === null || typeof params.arguments !== 'object' || Array.isArray(params.arguments))) {
+        return toolErrorResult('arguments must be a JSON object');
+    }
+    const args = params?.arguments || {};
+    for (const [key, value] of Object.entries(args)) {
+        if (value === null) {
+            return toolErrorResult(`${key} must not be null; omit optional fields instead`);
+        }
+    }
     try {
-        const data = await toolHandlers[name](env.DB, auth.userId, args);
+        const data = await toolHandlers[name](env.DB, auth.userId, args, env);
         return toolResult(data);
     } catch (err) {
         if (err instanceof ToolError) return toolErrorResult(err.message);
@@ -485,7 +1118,7 @@ export async function handleMcpRequest(request, env) {
                 capabilities: { tools: { listChanged: false } },
                 serverInfo: SERVER_INFO,
                 instructions:
-                    'Money Tracker ledger tools. Use get_month_summary for monthly totals, list_expenses for entries, and add_expense to record spending or income. Amounts are positive numbers; type distinguishes expense from income.',
+                    'Money Tracker ledger tools. On first connect, call get_setup_status; if needsSetup is true, walk the user through choosing categories, a monthly budget, and any recurring items conversationally, then create them with add_category, set_budget, and add_recurring. Use get_month_summary for monthly totals, list_expenses for entries, and add_expense to record spending or income. Amounts are positive numbers; type distinguishes expense from income. Bulk import (import_expenses) is a Pro feature; if it returns UPGRADE_REQUIRED, tell the user to upgrade in the web app instead of retrying.',
             });
         }
         case 'notifications/initialized':
