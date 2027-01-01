@@ -15,6 +15,13 @@ components:
             type: http
             scheme: bearer
             bearerFormat: JWT
+            description: >
+                Login JWT issued after Google OAuth, OR a personal API token
+                (prefix `mt_pat_`) created in Settings. Personal API tokens may
+                access ledger data endpoints only (e.g. GET /api/data,
+                POST /api/expenses); they are rejected (403) on token
+                management, account deletion, and payment endpoints, which
+                accept the login JWT only.
 
     schemas:
         # --- Auth Schemas ---
@@ -128,6 +135,39 @@ components:
                     type: string
                     description: Associated Recurring Rule ID (if auto-generated)
                     nullable: true
+
+        ApiToken:
+            type: object
+            description: Personal API token metadata. The plaintext token and its hash are never returned here.
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                    example: 'Muse'
+                prefix:
+                    type: string
+                    description: First characters of the token, for identification only
+                    example: 'mt_pat_a1B2c3'
+                created_at:
+                    type: string
+                    nullable: true
+                last_used_at:
+                    type: string
+                    nullable: true
+                revoked_at:
+                    type: string
+                    nullable: true
+
+        ApiTokenCreated:
+            allOf:
+                - $ref: '#/components/schemas/ApiToken'
+                - type: object
+                  properties:
+                      token:
+                          type: string
+                          description: Plaintext token, returned only once at creation. Store it securely; only its SHA-256 hash is kept server-side.
+                          example: 'mt_pat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
 
         RecurringExpense:
             type: object
@@ -777,6 +817,77 @@ paths:
             responses:
                 '200':
                     description: Deleted successfully
+
+    # ===========================
+    # Personal API Token Endpoints (login JWT only; PATs are rejected)
+    # ===========================
+    /api/api-tokens:
+        post:
+            summary: Create a personal API token (plaintext returned once)
+            tags: [Auth]
+            security:
+                - bearerAuth: []
+            requestBody:
+                required: false
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            properties:
+                                name:
+                                    type: string
+                                    maxLength: 100
+                                    example: 'Muse'
+            responses:
+                '201':
+                    description: Token created; copy the plaintext token now, it cannot be retrieved again
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ApiTokenCreated'
+                '400':
+                    description: Active token limit reached
+                '403':
+                    description: Personal API tokens cannot manage tokens; use the login JWT
+        get:
+            summary: List personal API tokens (metadata only)
+            tags: [Auth]
+            security:
+                - bearerAuth: []
+            responses:
+                '200':
+                    description: Token list
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    tokens:
+                                        type: array
+                                        items:
+                                            $ref: '#/components/schemas/ApiToken'
+                '403':
+                    description: Personal API tokens cannot manage tokens; use the login JWT
+
+    /api/api-tokens/{id}:
+        delete:
+            summary: Revoke a personal API token
+            tags: [Auth]
+            security:
+                - bearerAuth: []
+            parameters:
+                - in: path
+                  name: id
+                  schema:
+                      type: string
+                  required: true
+            responses:
+                '200':
+                    description: Token revoked
+                '403':
+                    description: Personal API tokens cannot manage tokens; use the login JWT
+                '404':
+                    description: Token not found or already revoked
 
     # ===========================
     # Other Endpoints
