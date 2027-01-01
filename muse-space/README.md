@@ -99,8 +99,12 @@ only, history kept — same as the web UI), `import_expenses`, `get_setup_status
 `get_setup_status` and looks only at the stored `needsSetup` flag (new
 accounts start with it set; it is never inferred from categories or
 budget). If it is `true`, the Muse walks the user through choosing
-categories → setting a monthly budget → adding recurring expenses →
-logging a first entry, all in conversation, then calls `complete_setup`
+categories → budgets (monthly, yearly — stating the current default so
+the user can keep, change, or skip it — and a per-category monthly limit
+asked category by category; the user may decline any of them, but each
+must be asked) → adding recurring expenses (each with a user-confirmed
+period: start and end date, never silently defaulted) → logging a first
+entry, all in conversation, then calls `complete_setup`
 to clear the flag — also when the user skips or declines, so they are
 not asked again on every connect. The wizard spec ships in `getSetup`
 (`firstConnectWizard`), so a receiving Muse knows to run it without
