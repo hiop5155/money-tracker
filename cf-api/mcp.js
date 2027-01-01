@@ -258,7 +258,7 @@ export const TOOLS = [
         name: 'set_budget',
         title: 'Set budget',
         description:
-            'Set budget values. Only provided fields change; categoryLimits replaces the whole per-category limit list when provided. Amounts must be zero or positive (0 means no limit set for that period in the web UI).',
+            'Set budget values. Only provided fields change; categoryLimits replaces the whole per-category limit list when provided. Amounts must be zero or positive (0 means no limit set for that period in the web UI). During the first-connect wizard, ask about monthly, yearly, and per-category budgets before saving; fields the user skips keep their current (possibly default) values.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -315,7 +315,7 @@ export const TOOLS = [
         name: 'add_recurring',
         title: 'Add recurring rule',
         description:
-            'Add a recurring rule (e.g. rent, subscriptions, salary). Entries are generated immediately for every occurrence between startDate and endDate, same as the web UI. Frequency is monthly or yearly.',
+            'Add a recurring rule (e.g. rent, subscriptions, salary). Entries are generated immediately for every occurrence between startDate and endDate, same as the web UI. Frequency is monthly or yearly. endDate is required: ask the user for the setting period (start date plus end date or duration, e.g. 12 months) and convert a duration to endDate; do not silently pick a period.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -324,7 +324,7 @@ export const TOOLS = [
                 category: { type: 'string', minLength: 1, maxLength: 100 },
                 frequency: { type: 'string', enum: ['monthly', 'yearly'] },
                 startDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'First occurrence, YYYY-MM-DD' },
-                endDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Last possible occurrence, YYYY-MM-DD' },
+                endDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Required. Last possible occurrence, YYYY-MM-DD. Ask the user for the period (end date or duration) and convert durations to this date.' },
                 type: { type: 'string', enum: ['expense', 'income'], description: 'Defaults to expense' },
                 note: { type: 'string', maxLength: 500 },
             },
@@ -724,8 +724,8 @@ async function readSetupStatus(db, userId, env) {
     const suggestedNextSteps = needsSetup
         ? [
               'Step 1/5 categories: tell the user their current categories (see "categories" in this result; defaults are pre-created) and ask which to keep, remove, or add. Offer common options if they are unsure: food, transport, housing, utilities, shopping, entertainment, health, education, salary/income. Apply changes with add_category / delete_category.',
-              'Step 2/5 budget: tell the user the current monthly budget (see "budget" in this result; a default is pre-set) and ask what monthly budget they want (a single number is enough; yearly is optional). Save with set_budget {monthly, yearly?}.',
-              'Step 3/5 recurring: ask whether they have fixed recurring items (rent, subscriptions, insurance, salary). For each item collect title, amount, category, frequency (monthly/yearly), start date, and end date if any; create each with add_recurring. If they have none, move on.',
+              'Step 2/5 budget: ask all three parts; the user may skip any part, but each must be asked. (a) Monthly: tell the user the current monthly budget (see "budget" in this result; a default is pre-set) and ask whether to keep it, change it, or set no limit (pass monthly: 0 to clear a pre-set default). (b) Yearly: tell the user the current yearly budget (also a pre-set default) and ask whether to keep it, change it, or set no limit (pass yearly: 0 so the default is not left in place silently, especially if they changed the monthly amount). (c) Per-category: ask whether they want monthly (or yearly, e.g. for travel/insurance/tax) limits for their main categories (offer their categories from step 1; a few is fine, they may decline). Save everything they chose in one set_budget call {monthly?, yearly?, categoryLimits?}; omit only parts they explicitly chose to keep as-is.',
+              'Step 3/5 recurring: ask whether they have fixed recurring items (rent, subscriptions, insurance, salary). For each item collect title, amount, category, type ("expense" by default; pass type: "income" for recurring income like salary), frequency (monthly/yearly), and the setting period: start date plus end date or duration (e.g. "for 12 months", "until next June") — the period must be asked, endDate is required by add_recurring, so convert a duration to an endDate and confirm it back to the user; never silently default the period. Create each with add_recurring. If they have none, move on.',
               'Step 4/5 first entry: invite the user to record their first entry, e.g. "lunch 120", and save it with add_expense (amount, category, date defaults to today).',
               'Step 5/5 finish: call complete_setup to clear the setup flag. If the user declines or skips setup at any point, still call complete_setup so the wizard does not run again on the next connect.',
           ]
@@ -1154,7 +1154,7 @@ export async function handleMcpRequest(request, env) {
                 capabilities: { tools: { listChanged: false } },
                 serverInfo: SERVER_INFO,
                 instructions:
-                    'Money Tracker ledger tools. On first connect, call get_setup_status. If needsSetup is true, run this setup wizard conversationally, one step at a time: (1) Categories — show the current categories from get_setup_status (defaults are pre-created), ask which to keep/remove/add, offer common options (food, transport, housing, utilities, shopping, entertainment, health, education, salary/income) if unsure, apply with add_category/delete_category. (2) Budget — show the current monthly budget (a default is pre-set), ask for their monthly budget amount, save with set_budget. (3) Recurring — ask about fixed items (rent, subscriptions, insurance, salary); for each collect title, amount, category, frequency (monthly/yearly), start date and optional end date, create with add_recurring. (4) First entry — invite e.g. "lunch 120" and save with add_expense. (5) Finish — call complete_setup. If the user declines or skips setup at any point, still call complete_setup so the wizard does not run again. Use get_month_summary for monthly totals, list_expenses for entries, and add_expense to record spending or income. Amounts are positive numbers; type distinguishes expense from income. Bulk import (import_expenses) is a Pro feature; if it returns UPGRADE_REQUIRED, tell the user to upgrade in the web app instead of retrying.'
+                    'Money Tracker ledger tools. On first connect, call get_setup_status. If needsSetup is true, run this setup wizard conversationally, one step at a time: (1) Categories — show the current categories from get_setup_status (defaults are pre-created), ask which to keep/remove/add, offer common options (food, transport, housing, utilities, shopping, entertainment, health, education, salary/income) if unsure, apply with add_category/delete_category. (2) Budget — ask all three parts (user may skip any, but ask each): monthly budget (show the pre-set default, ask keep/change/no limit — pass monthly: 0 for no limit); yearly budget (show the pre-set default, ask keep/change/no limit — pass yearly: 0 for no limit so the default is never left silently, especially after a monthly change); per-category monthly or yearly limits for their main categories (offer step-1 categories, may decline). Save choices in one set_budget call. (3) Recurring — ask about fixed items (rent, subscriptions, insurance, salary); for each collect title, amount, category, type (pass type: "income" for recurring income like salary; defaults to "expense"), frequency (monthly/yearly), and the setting period: start date plus end date or duration (endDate is required; convert durations like 12 months to an endDate and confirm; never silently default the period), create with add_recurring. (4) First entry — invite e.g. "lunch 120" and save with add_expense. (5) Finish — call complete_setup. If the user declines or skips setup at any point, still call complete_setup so the wizard does not run again. Use get_month_summary for monthly totals, list_expenses for entries, and add_expense to record spending or income. Amounts are positive numbers; type distinguishes expense from income. Bulk import (import_expenses) is a Pro feature; if it returns UPGRADE_REQUIRED, tell the user to upgrade in the web app instead of retrying.'
             });
         }
         case 'notifications/initialized':

@@ -49,8 +49,17 @@ note new accounts already have default categories and a default budget, so
 confirm/adjust rather than assuming they are missing:
 
 1. Confirm categories → `add_category` / `delete_category`
-2. Confirm the monthly budget → `set_budget`
-3. Ask about fixed recurring items (rent, subscriptions, salary) →
+2. Budgets — ask all three parts (the user may skip any, but each must be
+   asked): monthly budget, yearly budget (show the pre-set default and ask
+   keep/change/no limit — pass `0` for no limit so defaults are not left
+   silently, especially after a monthly change), and per-category monthly or
+   yearly limits for their main categories → one `set_budget` call with
+   whatever they chose
+3. Ask about fixed recurring items (rent, subscriptions, salary); for each,
+   specify `type: "income"` for recurring income (defaults to `"expense"`),
+   and ask the setting period — start date plus end date or duration
+   (`endDate` is required; convert durations like "12 months" to an
+   `endDate` and confirm it; never silently default the period) →
    `add_recurring`
 4. Invite them to record their first entry with `add_expense`
 5. Call `complete_setup` to clear the flag. If the user declines or skips

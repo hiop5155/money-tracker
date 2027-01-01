@@ -602,6 +602,19 @@ describe('MCP full bookkeeping tools', () => {
         assert.equal(status.structuredContent.needsSetup, true);
         assert.equal(status.structuredContent.suggestedNextSteps.length, 5);
         assert.match(status.structuredContent.suggestedNextSteps[0], /Step 1\/5 categories/);
+        // Budget step must ask monthly, yearly, and per-category (skippable,
+        // but asked) so defaults are never left in place silently.
+        assert.match(status.structuredContent.suggestedNextSteps[1], /Step 2\/5 budget/);
+        assert.match(status.structuredContent.suggestedNextSteps[1], /yearly: 0/);
+        assert.match(status.structuredContent.suggestedNextSteps[1], /Per-category/);
+        assert.match(status.structuredContent.suggestedNextSteps[1], /monthly \(or yearly/);
+        assert.match(status.structuredContent.suggestedNextSteps[1], /each must be asked/);
+        // Recurring step must ask the setting period and income type; endDate is required.
+        assert.match(status.structuredContent.suggestedNextSteps[2], /Step 3\/5 recurring/);
+        assert.match(status.structuredContent.suggestedNextSteps[2], /type: "income"/);
+        assert.match(status.structuredContent.suggestedNextSteps[2], /setting period/);
+        assert.match(status.structuredContent.suggestedNextSteps[2], /endDate is required/);
+        assert.match(status.structuredContent.suggestedNextSteps[2], /never silently default/);
         assert.match(status.structuredContent.suggestedNextSteps[4], /complete_setup/);
 
         const done = await callTool('complete_setup');
