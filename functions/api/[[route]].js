@@ -5,8 +5,29 @@ import { handle } from 'hono/cloudflare-pages';
 
 const app = new Hono().basePath('/api');
 
-// Enable CORS
-app.use('*', cors());
+// Restrict browser CORS to trusted origins (non-browser clients like Muse do not send Origin and are unaffected)
+const ALLOWED_ORIGIN_PATTERNS = [
+    /^https:\/\/([a-z0-9-]+\.)?money-tracker\.xyz$/i,
+    /^https:\/\/([a-z0-9-]+\.)?money-tracker-6f5\.pages\.dev$/i,
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
+];
+
+const isAllowedOrigin = (origin, env) => {
+    if (!origin) return null;
+    if (ALLOWED_ORIGIN_PATTERNS.some((re) => re.test(origin))) return origin;
+    const extra = (env?.CORS_ORIGINS || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    return extra.includes(origin) ? origin : null;
+};
+
+app.use(
+    '*',
+    cors({
+        origin: (origin, c) => isAllowedOrigin(origin, c.env),
+    })
+);
 
 // ==========================================
 // Auth middleware
@@ -15,6 +36,7 @@ app.use('*', cors());
 // Fails closed when JWT_SECRET is unset; never uses a hard-coded fallback secret.
 // ==========================================
 const PAT_PREFIX = 'mt_pat_';
+const JWT_EXPIRATION_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
 const sha256Hex = async (text) => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -182,7 +204,8 @@ app.post('/auth/google', async (c) => {
         await ensureUserProStatus(db, c.env, userId, email);
 
         const secret = c.env.JWT_SECRET;
-        const token = await sign({ id: userId, email }, secret, 'HS256');
+        const now = Math.floor(Date.now() / 1000);
+        const token = await sign({ id: userId, email, iat: now, exp: now + JWT_EXPIRATION_SECONDS }, secret, 'HS256');
         return c.json({ token, email, name, avatar, code: 'LOGIN_SUCCESS' });
     } catch (err) {
         return c.json({ error: '登入失敗: ' + err.message, code: 'LOGIN_FAILED' }, 500);
