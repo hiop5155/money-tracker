@@ -5,8 +5,29 @@ import { handle } from 'hono/cloudflare-pages';
 
 const app = new Hono().basePath('/api');
 
-// Enable CORS
-app.use('*', cors());
+// Restrict browser CORS to trusted origins (non-browser clients like Muse do not send Origin and are unaffected)
+const ALLOWED_ORIGIN_PATTERNS = [
+    /^https:\/\/([a-z0-9-]+\.)?money-tracker\.xyz$/i,
+    /^https:\/\/([a-z0-9-]+\.)?money-tracker-6f5\.pages\.dev$/i,
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
+];
+
+const isAllowedOrigin = (origin, env) => {
+    if (!origin) return null;
+    if (ALLOWED_ORIGIN_PATTERNS.some((re) => re.test(origin))) return origin;
+    const extra = (env?.CORS_ORIGINS || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    return extra.includes(origin) ? origin : null;
+};
+
+app.use(
+    '*',
+    cors({
+        origin: (origin, c) => isAllowedOrigin(origin, c.env),
+    })
+);
 
 // ==========================================
 // Auth middleware
