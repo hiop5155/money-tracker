@@ -359,6 +359,7 @@ const BudgetApp = ({ token, onLogout, username, avatar }) => {
                         {currentView === 'settings' && (
                             <SettingsView
                                 isDark={isDarkMode}
+                                authToken={token}
                                 budgets={data.budgets}
                                 categories={data.categories}
                                 onUpdateBudget={data.handleUpdateBudget}

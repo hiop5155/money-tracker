@@ -18,9 +18,11 @@ import {
 import { getCalcUrl } from '../../utils/calcUrl';
 import { usePlan } from '../../context/PlanContext';
 import { useTranslation, LanguageToggle } from '../../i18n';
+import ApiTokensSection from './ApiTokensSection';
 
 const SettingsView = ({
     isDark,
+    authToken,
     budgets,
     categories = [],
     onUpdateBudget = () => {},
@@ -491,7 +493,10 @@ const SettingsView = ({
                 </div>
             </div>
 
-            {/* 4. 語言設定 (Language) */}
+            {/* 4. API Token 管理 */}
+            <ApiTokensSection isDark={isDark} authToken={authToken} />
+
+            {/* 5. 語言設定 (Language) */}
             <div className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between sm:flex-row sm:items-center gap-4 ${
                 isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'
             }`}>
@@ -510,7 +515,7 @@ const SettingsView = ({
                 </div>
             </div>
 
-            {/* 5. 登出 與 刪除帳號 Block (與前三塊卡片等寬) */}
+            {/* 6. 登出 與 刪除帳號 Block (與前三塊卡片等寬) */}
             <div className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between sm:flex-row sm:items-center gap-4 ${
                 isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'
             }`}>
