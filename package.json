@@ -4,7 +4,6 @@
     "scripts": {
         "build": "npm install --prefix client --include=dev && npm run build --prefix client",
         "clean": "rm -rf client/dist",
-        "start": "node server/server.js",
         "format": "prettier --write .",
         "test:functions": "node --test tests/functions-api.test.mjs tests/mcp-oauth.test.mjs"
     },

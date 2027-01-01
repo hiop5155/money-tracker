@@ -9,7 +9,7 @@ import { onRequest } from '../functions/api/[[route]].js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const schemaSql = fs.readFileSync(
-    path.resolve(__dirname, '../change_cloudFlare_plan/schema.sql'),
+    path.resolve(__dirname, '../migrations/0001_initial_schema.sql'),
     'utf8'
 );
 
@@ -19,25 +19,10 @@ const TEST_JWT_SECRET = 'test-super-secret-jwt-key-for-ci';
  * Minimal Cloudflare D1-compatible wrapper over node:sqlite (in-memory)
  * for integration testing functions/api/[[route]].js.
  */
-const API_TOKENS_SQL = `
-CREATE TABLE IF NOT EXISTS api_tokens (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    token_hash TEXT NOT NULL UNIQUE,
-    prefix TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    last_used_at TIMESTAMP NULL,
-    revoked_at TIMESTAMP NULL
-);
-CREATE INDEX IF NOT EXISTS idx_api_tokens_user_id ON api_tokens(user_id);
-`;
-
 function createMockD1() {
     const sqlite = new DatabaseSync(':memory:');
     sqlite.exec('PRAGMA foreign_keys = OFF;');
     sqlite.exec(schemaSql);
-    sqlite.exec(API_TOKENS_SQL);
 
     function makeStmt(sql, params = []) {
         // Cloudflare D1 allows double-quoted string literals in DML; node:sqlite disables DQS by default.
@@ -376,5 +361,27 @@ describe('Cloudflare Functions API (functions/api/[[route]].js)', () => {
             db.sqlite.prepare('SELECT COUNT(*) AS c FROM api_tokens WHERE user_id = ?').get('user-alice').c,
             0
         );
+    });
+
+    test('CSV import enforces Pro plan check cleanly', async () => {
+        const form = new FormData();
+        form.append('file', new Blob(['date,category,amount,type,note\n2027-01-01,餐飲,120,expense,CSV test\n'], { type: 'text/csv' }), 'test.csv');
+
+        const req = new Request('https://money-tracker.test/api/import/csv', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${aliceJwt}` },
+            body: form,
+        });
+        const res = await onRequest({
+            request: req,
+            env: { DB: db, JWT_SECRET: TEST_JWT_SECRET },
+            params: {},
+            waitUntil: () => {},
+            next: () => new Response('Not Found', { status: 404 }),
+            data: {},
+        });
+        assert.equal(res.status, 403);
+        const body = await res.json();
+        assert.equal(body.code, 'UPGRADE_REQUIRED');
     });
 });

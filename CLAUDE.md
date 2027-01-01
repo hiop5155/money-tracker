@@ -7,7 +7,6 @@ This file provides guidance to Claude Code (claude.ai/code) and other coding age
 Money Tracker is a full-stack personal finance app deployed on **Cloudflare Pages + Cloudflare D1**.
 - **Frontend:** React 19 + Vite + Tailwind CSS v4 (`client/`), i18n (`zh-TW`, `en-US`, `ja-JP`, `ko-KR`).
 - **Production Backend:** Cloudflare Pages Functions using **Hono** (`functions/api/[[route]].js`) + modular routes in `cf-api/` + **Cloudflare D1** (`migrations/0001_initial_schema.sql`).
-- **Legacy Backend (reference only):** `server/` (Express + MongoDB) and `api/` + `vercel.json` are legacy pre-Cloudflare files. Do not add new production features to `server/` unless explicitly requested.
 
 ## Commands
 
@@ -59,4 +58,4 @@ npx wrangler d1 migrations apply money-tracker-db --remote
 - `tests/mcp-oauth.test.mjs` — MCP endpoint + OAuth 2.1 flow tests (same harness)
 - `client/src/tests/*.test.{js,jsx}` — Frontend unit & component tests (Vitest)
 - `.github/workflows/ci.yml` — Runs client lint, build, Vitest, and Functions API tests on PRs and pushes to `main`.
-- `server/openapi.yaml` — OpenAPI 3.0 specification for the API.
+- `docs/openapi.yaml` — OpenAPI 3.0 specification for the API.
