@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -7,6 +9,7 @@ import {
 } from "react";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import museAvatar from "./assets/muse-avatar.jpg";
+import { LOCALE_OPTIONS, STRINGS, type Locale, type Strings } from "./i18n";
 
 // money-tracker 記帳 — the page a person sees.
 //
@@ -16,23 +19,24 @@ import museAvatar from "./assets/muse-avatar.jpg";
 // speaks only in user language — what it does, what it looks like, three
 // plain steps, safety, FAQ. No ledger UI, no key input, nothing stored.
 
-const COPY_COMMAND = "幫我連 money-tracker 記帳，照這個空間的規格設定就好。";
-
-const EXAMPLES = [
-  "記一筆午餐 120",
-  "記一筆捷運 30，分類交通",
-  "這個月吃多少？",
-  "把剛才那筆改成 150",
-];
-
 type Page = "home" | "examples" | "setup" | "safety";
 
-const PAGES: { id: Page; label: string }[] = [
-  { id: "home", label: "首頁" },
-  { id: "examples", label: "範例" },
-  { id: "setup", label: "設定" },
-  { id: "safety", label: "安全與問題" },
-];
+const PAGE_IDS: Page[] = ["home", "examples", "setup", "safety"];
+
+// Language: Traditional Chinese by default; the switcher in the shell sets
+// this context and every visible string (pages, animation, charts) follows.
+const LocaleContext = createContext<{ locale: Locale; t: Strings }>({
+  locale: "zh",
+  t: STRINGS.zh,
+});
+
+function useT(): Strings {
+  return useContext(LocaleContext).t;
+}
+
+function useLocale(): Locale {
+  return useContext(LocaleContext).locale;
+}
 
 // ---- small pieces -----------------------------------------------------------
 
@@ -134,6 +138,7 @@ function CountUp({
 }
 
 function ChatBubble({ from, children }: { from: "user" | "muse"; children: ReactNode }) {
+  const t = useT();
   const isUser = from === "user";
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
@@ -144,7 +149,7 @@ function ChatBubble({ from, children }: { from: "user" | "muse"; children: React
             : "max-w-[88%] rounded-2xl rounded-bl-md bg-[var(--surface-alt)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text)]"
         }
       >
-        <span className="sr-only">{isUser ? "你說：" : "Muse 回："}</span>
+        <span className="sr-only">{isUser ? t.youSaid : t.museReplied}</span>
         {children}
       </div>
     </div>
@@ -188,40 +193,47 @@ function RecordCard({
 
 // ---- example data (illustrative only, labeled as such in the UI) -----------
 
-const SUMMARY_CATEGORIES: { name: string; amount: number; color: string }[] = [
-  { name: "居住", amount: 8000, color: "#5b8dd9" },
-  { name: "餐飲", amount: 4860, color: "#0e9c7d" },
-  { name: "購物", amount: 2350, color: "#c96f9a" },
-  { name: "其他", amount: 1980, color: "#9a8f7a" },
-  { name: "交通", amount: 1240, color: "#e0a458" },
+const SUMMARY_DATA: { amount: number; color: string }[] = [
+  { amount: 8000, color: "#5b8dd9" },
+  { amount: 4860, color: "#0e9c7d" },
+  { amount: 2350, color: "#c96f9a" },
+  { amount: 1980, color: "#9a8f7a" },
+  { amount: 1240, color: "#e0a458" },
 ];
-const SUMMARY_MAX = Math.max(...SUMMARY_CATEGORIES.map((c) => c.amount));
+const SUMMARY_MAX = Math.max(...SUMMARY_DATA.map((c) => c.amount));
+
+function useSummaryCategories() {
+  const t = useT();
+  return SUMMARY_DATA.map((c, i) => ({ ...c, name: t.categories[i] ?? "" }));
+}
 
 function MonthlySummaryCard() {
+  const t = useT();
+  const categories = useSummaryCategories();
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-semibold text-[var(--text)]">1 月彙總</h3>
-        <span className="text-xs text-[var(--dim)]">示意資料</span>
+        <h3 className="font-semibold text-[var(--text)]">{t.januarySummary}</h3>
+        <span className="text-xs text-[var(--dim)]">{t.demoData}</span>
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl bg-[var(--surface-alt)] px-2 py-2.5">
-          <p className="text-xs text-[var(--dim)]">收入</p>
+          <p className="text-xs text-[var(--dim)]">{t.income}</p>
           <p className="money mt-0.5 font-semibold text-[var(--accent)]">NT$52,000</p>
         </div>
         <div className="rounded-xl bg-[var(--surface-alt)] px-2 py-2.5">
-          <p className="text-xs text-[var(--dim)]">支出</p>
+          <p className="text-xs text-[var(--dim)]">{t.expense}</p>
           <p className="money mt-0.5 font-semibold text-[var(--text)]">NT$18,430</p>
         </div>
         <div className="rounded-xl bg-[var(--surface-alt)] px-2 py-2.5">
-          <p className="text-xs text-[var(--dim)]">結餘</p>
+          <p className="text-xs text-[var(--dim)]">{t.balance}</p>
           <p className="money mt-0.5 font-semibold text-[var(--accent)]">+NT$33,570</p>
         </div>
       </div>
       <ul className="mt-4 space-y-2.5">
-        {SUMMARY_CATEGORIES.map((cat) => (
+        {categories.map((cat) => (
           <li key={cat.name} className="flex items-center gap-2.5 text-sm">
-            <span className="w-10 shrink-0 text-[var(--text)]">{cat.name}</span>
+            <span className="w-[4.75rem] shrink-0 text-[13px] text-[var(--text)] sm:text-sm">{cat.name}</span>
             <span
               aria-hidden
               className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--surface-alt)]"
@@ -240,14 +252,12 @@ function MonthlySummaryCard() {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
-        跟 Muse 說「這個月花多少」，它就會這樣把收入、支出和各分類整理給你看。
-      </p>
+      <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">{t.summaryCaption}</p>
     </div>
   );
 }
 
-const SUMMARY_TOTAL = SUMMARY_CATEGORIES.reduce((sum, c) => sum + c.amount, 0);
+const SUMMARY_TOTAL = SUMMARY_DATA.reduce((sum, c) => sum + c.amount, 0);
 const BUDGET_MONTHLY = 25000;
 
 /** Donut chart of category share, drawn with SVG strokes. */
@@ -262,10 +272,12 @@ function CategoryDonut({
   delayOffsetMs?: number;
   compact?: boolean;
 } = {}) {
+  const t = useT();
+  const categories = useSummaryCategories();
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
   let cumulative = 0;
-  const segments = SUMMARY_CATEGORIES.map((cat) => {
+  const segments = categories.map((cat) => {
     const fraction = cat.amount / SUMMARY_TOTAL;
     const segment = {
       ...cat,
@@ -285,9 +297,11 @@ function CategoryDonut({
           viewBox="0 0 120 120"
           className="h-full w-full -rotate-90"
           role="img"
-          aria-label={`分類支出占比：${segments
-            .map((s) => `${s.name} ${(s.fraction * 100).toFixed(1)}%`)
-            .join("、")}`}
+          aria-label={t.donutAria(
+            segments
+              .map((s) => `${s.name} ${(s.fraction * 100).toFixed(1)}%`)
+              .join(", "),
+          )}
         >
           <circle
             cx="60"
@@ -322,7 +336,7 @@ function CategoryDonut({
           ))}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xs text-[var(--dim)]">1 月支出</span>
+          <span className="text-xs text-[var(--dim)]">{t.januarySpending}</span>
           <span
             className={`money font-semibold text-[var(--text)] ${
               compact ? "text-[13px]" : "text-base"
@@ -340,7 +354,7 @@ function CategoryDonut({
           </span>
         </div>
       </div>
-      <ul className="min-w-0 flex-1 space-y-1.5 text-sm">
+      <ul className="min-w-0 flex-1 space-y-1.5 text-[13px] sm:text-sm">
         {segments.map((seg) => (
           <li key={seg.name} className="flex items-center gap-2">
             <span
@@ -364,15 +378,8 @@ function CategoryDonut({
   );
 }
 
-const TREND_MONTHS: { label: string; amount: number }[] = [
-  { label: "8 月", amount: 21380 },
-  { label: "9 月", amount: 19850 },
-  { label: "10 月", amount: 22410 },
-  { label: "11 月", amount: 20120 },
-  { label: "12 月", amount: 24680 },
-  { label: "1 月", amount: SUMMARY_TOTAL },
-];
-const TREND_MAX = Math.max(...TREND_MONTHS.map((m) => m.amount));
+const TREND_AMOUNTS = [21380, 19850, 22410, 20120, 24680, SUMMARY_TOTAL];
+const TREND_MAX = Math.max(...TREND_AMOUNTS);
 
 /** Six-month spending trend as CSS bars; the current month is highlighted. */
 function TrendBars({
@@ -384,16 +391,28 @@ function TrendBars({
   delayOffsetMs?: number;
   compact?: boolean;
 } = {}) {
+  const t = useT();
+  const locale = useLocale();
+  const months = TREND_AMOUNTS.map((amount, i) => ({
+    label: t.trendMonths[i] ?? "",
+    amount,
+  }));
+  const formatValue = (amount: number) =>
+    locale === "en"
+      ? `${(amount / 1000).toFixed(1)}k`
+      : `${(amount / 10000).toFixed(1)}${t.trendUnit}`;
   return (
     <div
       role="img"
-      aria-label={`近六個月支出趨勢：${TREND_MONTHS.map(
-        (m) => `${m.label} NT$${m.amount.toLocaleString("en-US")}`,
-      ).join("、")}`}
+      aria-label={t.trendAria(
+        months
+          .map((m) => `${m.label} NT$${m.amount.toLocaleString("en-US")}`)
+          .join(", "),
+      )}
       className="flex gap-2"
     >
-      {TREND_MONTHS.map((month, i) => {
-        const isCurrent = i === TREND_MONTHS.length - 1;
+      {months.map((month, i) => {
+        const isCurrent = i === months.length - 1;
         return (
           <div key={month.label} className="min-w-0 flex-1 text-center">
             <p
@@ -403,7 +422,7 @@ function TrendBars({
                   : "text-[var(--dim)]"
               }`}
             >
-              {(month.amount / 10000).toFixed(1)}萬
+              {formatValue(month.amount)}
             </p>
             <div className={`mt-1 flex items-end ${compact ? "h-20" : "h-28"}`}>
               <div
@@ -447,13 +466,14 @@ function BudgetProgress({
   reduced?: boolean;
   delayOffsetMs?: number;
 } = {}) {
+  const t = useT();
   const usedPct = (SUMMARY_TOTAL / BUDGET_MONTHLY) * 100;
   const remaining = BUDGET_MONTHLY - SUMMARY_TOTAL;
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="text-[var(--text)]">
-          已用{" "}
+          {t.budgetUsed}{" "}
           <span className="money font-semibold">
             NT${SUMMARY_TOTAL.toLocaleString("en-US")}
           </span>
@@ -462,13 +482,18 @@ function BudgetProgress({
           </span>
         </span>
         <span className="text-[var(--dim)]">
-          預算{" "}
+          {t.budgetLabel}{" "}
           <span className="money">NT${BUDGET_MONTHLY.toLocaleString("en-US")}</span>
         </span>
       </div>
       <div
         role="img"
-        aria-label={`本月預算 NT$${BUDGET_MONTHLY.toLocaleString("en-US")}，已用 NT$${SUMMARY_TOTAL.toLocaleString("en-US")}（${Math.round(usedPct)}%），還剩 NT$${remaining.toLocaleString("en-US")}`}
+        aria-label={t.budgetAria(
+          `NT$${BUDGET_MONTHLY.toLocaleString("en-US")}`,
+          `NT$${SUMMARY_TOTAL.toLocaleString("en-US")}`,
+          Math.round(usedPct),
+          `NT$${remaining.toLocaleString("en-US")}`,
+        )}
         className="relative mt-2 h-4 overflow-hidden rounded-full bg-[var(--surface-alt)]"
       >
         <div
@@ -487,7 +512,7 @@ function BudgetProgress({
         />
       </div>
       <p className="mt-2 text-sm text-[var(--text)]">
-        還剩{" "}
+        {t.budgetLeft}{" "}
         <span className="money font-semibold text-[var(--accent)]">
           {animated ? (
             <CountUp
@@ -499,7 +524,7 @@ function BudgetProgress({
             <>NT${remaining.toLocaleString("en-US")}</>
           )}
         </span>
-        ，這個月花得比前幾個月省。
+        {t.budgetLeftSuffix}
       </p>
     </div>
   );
@@ -548,6 +573,7 @@ function RecordReplyCard({
   animated: boolean;
   reduced: boolean;
 }) {
+  const t = useT();
   return (
     <ReplyCard>
       <div className="flex items-baseline justify-between gap-3">
@@ -558,16 +584,14 @@ function RecordReplyCard({
           >
             ✓
           </span>
-          午餐
+          {t.lunch}
         </span>
         <span className="money font-semibold">-NT$120</span>
       </div>
-      <p className="mt-1 pl-[26px] text-xs text-[var(--dim)]">
-        分類：餐飲 · 今天
-      </p>
+      <p className="mt-1 pl-[26px] text-xs text-[var(--dim)]">{t.lunchMeta}</p>
       <div className="mt-3 border-t border-[var(--border)] pt-3">
         <div className="flex items-baseline justify-between gap-3 text-sm">
-          <span>本月餐飲</span>
+          <span>{t.monthlyFood}</span>
           <span className="money font-semibold">
             <CountUp value={4860} delayMs={250} reduced={reduced} />
           </span>
@@ -595,15 +619,16 @@ function SummaryReplyCard({
   animated: boolean;
   reduced: boolean;
 }) {
+  const t = useT();
   const metrics: {
     label: string;
     value: number;
     prefix?: string;
     accent?: boolean;
   }[] = [
-    { label: "收入", value: 52000, accent: true },
-    { label: "支出", value: SUMMARY_TOTAL },
-    { label: "結餘", value: 33570, prefix: "+NT$", accent: true },
+    { label: t.income, value: 52000, accent: true },
+    { label: t.expense, value: SUMMARY_TOTAL },
+    { label: t.balance, value: 33570, prefix: "+NT$", accent: true },
   ];
   return (
     <ReplyCard>
@@ -654,16 +679,16 @@ function LookupReplyCard({
   animated: boolean;
   reduced: boolean;
 }) {
-  const rows: { name: string; amount: number }[] = [
-    { name: "捷運", amount: 30 },
-    { name: "公車", amount: 15 },
-    { name: "計程車", amount: 235 },
-    { name: "捷運", amount: 30 },
-  ];
+  const t = useT();
+  const rowAmounts = [30, 15, 235, 30];
+  const rows = rowAmounts.map((amount, i) => ({
+    name: t.transportRows[i] ?? "",
+    amount,
+  }));
   return (
     <ReplyCard>
       <div className="flex items-baseline justify-between gap-3">
-        <h4 className="font-semibold">上週交通</h4>
+        <h4 className="font-semibold">{t.lastWeekTransport}</h4>
         <span className="money font-semibold">
           <CountUp value={310} delayMs={200} reduced={reduced} />
         </span>
@@ -695,6 +720,7 @@ function BudgetReplyCard({
   animated: boolean;
   reduced: boolean;
 }) {
+  const t = useT();
   return (
     <ReplyCard>
       <BudgetProgress animated={animated} reduced={reduced} delayOffsetMs={250} />
@@ -704,7 +730,7 @@ function BudgetReplyCard({
         }`}
         style={{ animationDelay: "600ms" }}
       >
-        <h4 className="text-sm font-semibold">近六個月支出</h4>
+        <h4 className="text-sm font-semibold">{t.lastSixMonths}</h4>
         <div className="mt-2">
           <TrendBars compact animated={animated} delayOffsetMs={700} />
         </div>
@@ -713,52 +739,26 @@ function BudgetReplyCard({
   );
 }
 
-const CONVERSATION_TURNS: ConversationTurn[] = [
-  {
-    id: "voice-record",
-    title: "語音記帳",
-    description: "點麥克風說一句，Muse 幫你記好",
-    voiceText: "記一筆午餐 120",
-    replyText: "記好了，已經幫你記進餐飲分類。",
-    replyMs: 3000,
-    renderCard: (animated, reduced) => (
-      <RecordReplyCard animated={animated} reduced={reduced} />
-    ),
-  },
-  {
-    id: "monthly-summary",
-    title: "月彙總圖表",
-    description: "接著問一句，收入、支出、分類一次看懂",
-    voiceText: "這個月花多少？",
-    replyText: "這個月花得比上個月省，餐飲也少了一點。",
-    replyMs: 3800,
-    renderCard: (animated, reduced) => (
-      <SummaryReplyCard animated={animated} reduced={reduced} />
-    ),
-  },
-  {
-    id: "lookup",
-    title: "查帳明細",
-    description: "想查哪一段，開口問就列出來",
-    voiceText: "上週交通花多少？",
-    replyText: "上週交通共 4 筆，計程車佔了大半。",
-    replyMs: 3400,
-    renderCard: (animated, reduced) => (
-      <LookupReplyCard animated={animated} reduced={reduced} />
-    ),
-  },
-  {
-    id: "budget",
-    title: "預算與趨勢",
-    description: "預算還剩多少、最近花得兇不兇",
-    voiceText: "這個月預算還剩多少？",
-    replyText: "還在預算內，這個月花得比前幾個月省。",
-    replyMs: 4200,
-    renderCard: (animated, reduced) => (
-      <BudgetReplyCard animated={animated} reduced={reduced} />
-    ),
-  },
+const TURN_IDS = ["voice-record", "monthly-summary", "lookup", "budget"];
+const TURN_REPLY_MS = [3000, 3800, 3400, 4200];
+const TURN_CARD_RENDERERS: ConversationTurn["renderCard"][] = [
+  (animated, reduced) => <RecordReplyCard animated={animated} reduced={reduced} />,
+  (animated, reduced) => <SummaryReplyCard animated={animated} reduced={reduced} />,
+  (animated, reduced) => <LookupReplyCard animated={animated} reduced={reduced} />,
+  (animated, reduced) => <BudgetReplyCard animated={animated} reduced={reduced} />,
 ];
+
+function buildTurns(t: Strings): ConversationTurn[] {
+  return t.turns.map((turn, i) => ({
+    id: TURN_IDS[i] ?? `turn-${i}`,
+    title: turn.title,
+    description: turn.description,
+    voiceText: turn.voiceText,
+    replyText: turn.replyText,
+    replyMs: TURN_REPLY_MS[i] ?? 3200,
+    renderCard: TURN_CARD_RENDERERS[i] as ConversationTurn["renderCard"],
+  }));
+}
 
 function turnRecordMs(turn: ConversationTurn): number {
   return (
@@ -771,18 +771,6 @@ function turnRecordMs(turn: ConversationTurn): number {
 function turnDurationMs(turn: ConversationTurn): number {
   return IDLE_MS + turnRecordMs(turn) + SENT_MS + THINKING_MS + turn.replyMs;
 }
-
-const TURN_STARTS_MS: number[] = [];
-{
-  let acc = 0;
-  for (const turn of CONVERSATION_TURNS) {
-    TURN_STARTS_MS.push(acc);
-    acc += turnDurationMs(turn);
-  }
-}
-const CONVERSATION_TOTAL_MS =
-  (TURN_STARTS_MS[TURN_STARTS_MS.length - 1] ?? 0) +
-  turnDurationMs(CONVERSATION_TURNS[CONVERSATION_TURNS.length - 1] as ConversationTurn);
 
 // The mockup always renders in the default Muse dark theme, whatever the
 // page theme is, so the chart components inside it get dark tokens via
@@ -799,7 +787,7 @@ const CHAT_VARS = {
 } as CSSProperties;
 
 const CHAT_FONT =
-  '-apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif';
+  '-apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif';
 
 function MicIcon() {
   return (
@@ -867,6 +855,7 @@ function HeaderCircle({ children }: { children: ReactNode }) {
 }
 
 function UserBubble({ text, animate }: { text: string; animate: boolean }) {
+  const t = useT();
   return (
     <div className="flex justify-end">
       <p
@@ -874,7 +863,7 @@ function UserBubble({ text, animate }: { text: string; animate: boolean }) {
           animate ? "anim-pop" : ""
         }`}
       >
-        <span className="sr-only">你說：</span>
+        <span className="sr-only">{t.youSaid}</span>
         {text}
       </p>
     </div>
@@ -906,10 +895,11 @@ function MuseReply({
   animate: boolean;
   children?: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className={`max-w-[94%] ${animate ? "anim-rise" : ""}`}>
       <p className="text-[15px] leading-relaxed text-[#eef3f2]">
-        <span className="sr-only">Muse 回：</span>
+        <span className="sr-only">{t.museReplied}</span>
         {text}
       </p>
       {children && <div className="mt-2.5">{children}</div>}
@@ -926,6 +916,19 @@ function ReplyCard({ children }: { children: ReactNode }) {
 }
 
 function HeroCarousel() {
+  const t = useT();
+  const turns = buildTurns(t);
+  const turnStartsMs: number[] = [];
+  {
+    let acc = 0;
+    for (const turn of turns) {
+      turnStartsMs.push(acc);
+      acc += turnDurationMs(turn);
+    }
+  }
+  const conversationTotalMs =
+    (turnStartsMs[turnStartsMs.length - 1] ?? 0) +
+    turnDurationMs(turns[turns.length - 1] as ConversationTurn);
   const reduced = usePrefersReducedMotion();
   const [elapsedMs, setElapsedMs] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -944,26 +947,26 @@ function HeroCarousel() {
       last = now;
       setElapsedMs((e) => {
         const next = e + delta;
-        return next >= CONVERSATION_TOTAL_MS ? 0 : next;
+        return next >= conversationTotalMs ? 0 : next;
       });
     }, 50);
     return () => clearInterval(id);
-  }, [paused, reduced]);
+  }, [paused, reduced, conversationTotalMs]);
 
   // Derive the current turn and phase from the clock. With reduced motion
   // the conversation is complete: every turn shows its final state.
-  let turnIndex = CONVERSATION_TURNS.length - 1;
+  let turnIndex = turns.length - 1;
   let phase: TurnPhase = "reply";
   let localMs = 0;
   if (!reduced) {
-    for (let i = CONVERSATION_TURNS.length - 1; i >= 0; i--) {
-      if (elapsedMs >= (TURN_STARTS_MS[i] ?? 0)) {
+    for (let i = turns.length - 1; i >= 0; i--) {
+      if (elapsedMs >= (turnStartsMs[i] ?? 0)) {
         turnIndex = i;
         break;
       }
     }
-    localMs = elapsedMs - (TURN_STARTS_MS[turnIndex] ?? 0);
-    const turn = CONVERSATION_TURNS[turnIndex] as ConversationTurn;
+    localMs = elapsedMs - (turnStartsMs[turnIndex] ?? 0);
+    const turn = turns[turnIndex] as ConversationTurn;
     const recordEnd = IDLE_MS + turnRecordMs(turn);
     const sentEnd = recordEnd + SENT_MS;
     const thinkingEnd = sentEnd + THINKING_MS;
@@ -978,9 +981,9 @@ function HeroCarousel() {
               ? "thinking"
               : "reply";
   }
-  const currentTurn = CONVERSATION_TURNS[turnIndex] as ConversationTurn;
+  const currentTurn = turns[turnIndex] as ConversationTurn;
   const displayIndex = reduced ? selectedTurn : turnIndex;
-  const displayTurn = CONVERSATION_TURNS[displayIndex] as ConversationTurn;
+  const displayTurn = turns[displayIndex] as ConversationTurn;
 
   const scrollChatToBottom = (smooth: boolean) => {
     const el = scrollRef.current;
@@ -1002,8 +1005,8 @@ function HeroCarousel() {
 
   const goToTurn = (index: number) => {
     const next =
-      ((index % CONVERSATION_TURNS.length) + CONVERSATION_TURNS.length) %
-      CONVERSATION_TURNS.length;
+      ((index % turns.length) + turns.length) %
+      turns.length;
     if (reduced) {
       setSelectedTurn(next);
       const container = scrollRef.current;
@@ -1020,7 +1023,7 @@ function HeroCarousel() {
     }
     // Jump the clock to that turn: earlier turns stay in the thread as
     // completed messages, this turn plays from the voice tap.
-    setElapsedMs(TURN_STARTS_MS[next] ?? 0);
+    setElapsedMs(turnStartsMs[next] ?? 0);
   };
 
   // Composer state for the current turn.
@@ -1044,8 +1047,8 @@ function HeroCarousel() {
 
   return (
     <section
-      aria-roledescription="輪播"
-      aria-label="money-tracker 使用範例：一段連續對話"
+      aria-roledescription="carousel"
+      aria-label={t.carouselAria}
       className="mt-5"
     >
       <div className="flex items-baseline justify-between gap-3">
@@ -1054,10 +1057,10 @@ function HeroCarousel() {
         </p>
         <span className="flex shrink-0 items-center gap-2">
           <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-[var(--on-ink-dim)]">
-            示意
+            {t.demo}
           </span>
           <span className="money text-xs text-[var(--on-ink-dim)]">
-            {displayIndex + 1} / {CONVERSATION_TURNS.length}
+            {displayIndex + 1} / {turns.length}
           </span>
         </span>
       </div>
@@ -1127,7 +1130,7 @@ function HeroCarousel() {
                   away once the conversation outgrows the viewport */}
               <div aria-hidden className="flex-1" />
               <div className="space-y-5">
-              {CONVERSATION_TURNS.map((turn, i) => {
+              {turns.map((turn, i) => {
                 const isCurrent = !reduced && i === turnIndex;
                 const isPast = reduced || i < turnIndex;
                 if (!isPast && !isCurrent) return null;
@@ -1171,7 +1174,7 @@ function HeroCarousel() {
                   {transcript ? (
                     transcript
                   ) : (
-                    <span className="text-[var(--dim)]">聆聽中…</span>
+                    <span className="text-[var(--dim)]">{t.listening}</span>
                   )}
                 </p>
                 <div className="mt-2 flex items-center gap-3">
@@ -1240,7 +1243,7 @@ function HeroCarousel() {
                   </svg>
                 </span>
                 <span className="min-w-0 flex-1 truncate pl-1 text-[15px] text-[#93a1a6]">
-                  傳訊息給 Muse…
+                  {t.composerPlaceholder}
                 </span>
                 <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#d7e0e2]">
                   <MicIcon />
@@ -1260,7 +1263,7 @@ function HeroCarousel() {
       <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
-          aria-label="上一個範例"
+          aria-label={t.prevExample}
           onClick={() => goToTurn(displayIndex - 1)}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--on-ink-dim)] text-[var(--on-ink)]"
         >
@@ -1279,7 +1282,7 @@ function HeroCarousel() {
         </button>
 
         <div className="flex min-w-0 flex-1 gap-1.5">
-          {CONVERSATION_TURNS.map((turn, i) => {
+          {turns.map((turn, i) => {
             const fill = reduced
               ? i <= selectedTurn
                 ? 100
@@ -1296,7 +1299,7 @@ function HeroCarousel() {
               <button
                 key={turn.id}
                 type="button"
-                aria-label={`切換到範例：${turn.title}`}
+                aria-label={t.switchToExample(turn.title)}
                 aria-current={i === displayIndex ? "true" : undefined}
                 onClick={() => goToTurn(i)}
                 className="min-w-0 flex-1 py-2"
@@ -1318,11 +1321,7 @@ function HeroCarousel() {
         <button
           type="button"
           aria-label={
-            reduced
-              ? "自動播放已依系統設定關閉"
-              : paused
-                ? "繼續自動播放"
-                : "暫停自動播放"
+            reduced ? t.autoplayOff : paused ? t.resumeAutoplay : t.pauseAutoplay
           }
           disabled={reduced}
           onClick={() => setPaused((p) => !p)}
@@ -1342,7 +1341,7 @@ function HeroCarousel() {
 
         <button
           type="button"
-          aria-label="下一個範例"
+          aria-label={t.nextExample}
           onClick={() => goToTurn(displayIndex + 1)}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--on-ink-dim)] text-[var(--on-ink)]"
         >
@@ -1363,7 +1362,7 @@ function HeroCarousel() {
 
       {reduced && (
         <p className="mt-1 text-center text-xs text-[var(--on-ink-dim)]">
-          已依系統設定關閉自動播放，可用左右按鈕捲動查看對話段落。
+          {t.reducedNote}
         </p>
       )}
     </section>
@@ -1379,23 +1378,26 @@ function HomePage({
   goTo: (page: Page) => void;
   copyText: (text: string, doneMsg: string) => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
   return (
     <div className="space-y-4">
       <section className="rounded-[var(--radius)] bg-[var(--ink)] px-4 py-6 text-[var(--on-ink)] sm:px-6 sm:py-8">
         <h1 className="text-2xl font-semibold leading-snug sm:text-3xl">
-          說一句話，帳就記好了
+          {t.headline}
         </h1>
-        <HeroCarousel />
+        {/* key remounts the conversation so it replays in the new language */}
+        <HeroCarousel key={locale} />
         <button
           type="button"
-          onClick={() => copyText(COPY_COMMAND, "已複製，貼給你自己的 Muse 就好。")}
+          onClick={() => copyText(t.copyCommand, t.copiedPaste)}
           className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 font-semibold text-[var(--on-accent)]"
         >
           <CopyIcon />
-          複製「幫我連 money-tracker 記帳」
+          {t.copyButton}
         </button>
         <p className="mt-2 text-center text-xs leading-relaxed text-[var(--on-ink-dim)]">
-          貼給你自己的 Muse，它會照這個空間的規格幫你設定，你不用懂任何技術細節。
+          {t.copyHint}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button
@@ -1403,50 +1405,33 @@ function HomePage({
             onClick={() => goTo("setup")}
             className="rounded-lg bg-[var(--on-ink)] px-4 py-2.5 font-semibold text-[var(--ink)]"
           >
-            開始設定
+            {t.startSetup}
           </button>
           <button
             type="button"
             onClick={() => goTo("examples")}
             className="rounded-lg border border-[var(--on-ink-dim)] px-4 py-2.5 font-semibold text-[var(--on-ink)]"
           >
-            先看範例
+            {t.seeExamples}
           </button>
         </div>
       </section>
 
       <section
-        aria-label="可以做什麼"
+        aria-label={t.benefitsAria}
         className="rounded-[var(--radius)] bg-[var(--surface)] p-4 sm:p-5"
       >
-        <h2 className="text-lg font-semibold text-[var(--text)]">連好之後，你可以這樣用</h2>
+        <h2 className="text-lg font-semibold text-[var(--text)]">{t.benefitsTitle}</h2>
         <ul className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--text)]">
-          <li className="flex gap-2">
-            <CheckIcon />
-            <span>
-              <strong>說話就記帳</strong>——「記一筆午餐
-              120」，Muse 會自動分好類、記進你的帳本。
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <CheckIcon />
-            <span>
-              <strong>隨時查帳</strong>——「這個月吃多少？」立刻看到分類彙總，不用自己翻紀錄。
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <CheckIcon />
-            <span>
-              <strong>記錯一句話改</strong>——「把剛才那筆改成
-              150」，不用打開任何畫面找那一筆。
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <CheckIcon />
-            <span>
-              <strong>鑰匙只在你手上</strong>——連接用的鑰匙存在你自己的安全憑證空間，分享這個空間不會分享你的帳。
-            </span>
-          </li>
+          {t.benefits.map((benefit) => (
+            <li key={benefit.strong} className="flex gap-2">
+              <CheckIcon />
+              <span>
+                <strong>{benefit.strong}</strong>
+                {benefit.rest}
+              </span>
+            </li>
+          ))}
         </ul>
       </section>
     </div>
@@ -1458,66 +1443,66 @@ function ExamplesPage({
 }: {
   copyText: (text: string, doneMsg: string) => void;
 }) {
+  const t = useT();
   return (
     <div className="space-y-4">
       <section
-        aria-label="聊天範例"
+        aria-label={t.examplesChatAria}
         className="rounded-[var(--radius)] bg-[var(--surface)] p-4 sm:p-5"
       >
-        <h2 className="text-lg font-semibold text-[var(--text)]">就像跟 Muse 聊天一樣</h2>
-        <p className="mt-1 text-sm text-[var(--dim)]">以下都是示意畫面，金額為範例。</p>
+        <h2 className="text-lg font-semibold text-[var(--text)]">{t.examplesChatTitle}</h2>
+        <p className="mt-1 text-sm text-[var(--dim)]">{t.examplesChatNote}</p>
 
         {/* phone-like chat mockup */}
         <div className="mx-auto mt-4 max-w-sm rounded-[28px] border border-[var(--border)] bg-[var(--bg)] p-3">
           <div className="space-y-2.5">
-            <ChatBubble from="user">記一筆午餐 120</ChatBubble>
+            <ChatBubble from="user">{t.turns[0]?.voiceText}</ChatBubble>
             <ChatBubble from="muse">
-              記好了
-              <RecordCard title="午餐" amount="-NT$120" meta="分類：餐飲 · 今天" />
+              {t.recorded}
+              <RecordCard title={t.lunch} amount="-NT$120" meta={t.lunchMeta} />
             </ChatBubble>
-            <ChatBubble from="user">這個月吃多少？</ChatBubble>
+            <ChatBubble from="user">{t.foodThisMonthQ}</ChatBubble>
             <ChatBubble from="muse">
-              這個月餐飲共 <span className="money font-semibold">NT$4,860</span>
-              ，比上個月少一點。要我列出明細嗎？
+              {t.foodThisMonthA1}
+              <span className="money font-semibold">NT$4,860</span>
+              {t.foodThisMonthA2}
             </ChatBubble>
-            <ChatBubble from="user">記一筆薪水 52000</ChatBubble>
+            <ChatBubble from="user">{t.salaryEntry}</ChatBubble>
             <ChatBubble from="muse">
-              記好了
+              {t.recorded}
               <RecordCard
-                title="薪水"
+                title={t.salary}
                 amount="+NT$52,000"
-                meta="分類：收入 · 今天"
+                meta={t.salaryMeta}
                 positive
               />
             </ChatBubble>
           </div>
         </div>
 
-        <p className="mt-4 text-xs text-[var(--dim)]">
-          點下面的句子可以複製，連好後直接貼給你的 Muse 試。
-        </p>
+        <p className="mt-4 text-xs text-[var(--dim)]">{t.copyChipsHint}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {EXAMPLES.map((example) => (
+          {t.examples.map((example) => (
             <button
               key={example}
               type="button"
-              aria-label={`複製範例句子：${example}`}
-              onClick={() => copyText(example, `已複製「${example}」`)}
+              aria-label={t.copyExampleAria(example)}
+              onClick={() => copyText(example, t.copiedExample(example))}
               className="rounded-full border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--text)]"
             >
-              「{example}」
+              {example}
             </button>
           ))}
         </div>
       </section>
 
       <section
-        aria-label="月彙總範例"
+        aria-label={t.monthlyAria}
         className="rounded-[var(--radius)] bg-[var(--surface)] p-4 sm:p-5"
       >
-        <h2 className="text-lg font-semibold text-[var(--text)]">問一句，看懂這個月</h2>
+        <h2 className="text-lg font-semibold text-[var(--text)]">{t.monthlyTitle}</h2>
         <div className="mt-3 space-y-2.5">
-          <ChatBubble from="user">這個月花多少？</ChatBubble>
+          <ChatBubble from="user">{t.spentThisMonthQ}</ChatBubble>
         </div>
         <div className="mt-3">
           <MonthlySummaryCard />
@@ -1525,73 +1510,67 @@ function ExamplesPage({
       </section>
 
       <section
-        aria-label="圖表範例"
+        aria-label={t.chartsAria}
         className="rounded-[var(--radius)] bg-[var(--surface)] p-4 sm:p-5"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-lg font-semibold text-[var(--text)]">圖表一眼看懂</h2>
-          <span className="text-xs text-[var(--dim)]">示意資料</span>
+          <h2 className="text-lg font-semibold text-[var(--text)]">{t.chartsTitle}</h2>
+          <span className="text-xs text-[var(--dim)]">{t.demoData}</span>
         </div>
-        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-          跟 Muse 說「幫我看這個月的圖表」，它就能把分類占比、支出趨勢和預算進度整理成這樣。
-        </p>
+        <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{t.chartsNote}</p>
 
-        <h3 className="mt-5 font-semibold text-[var(--text)]">錢花在哪裡</h3>
+        <h3 className="mt-5 font-semibold text-[var(--text)]">{t.whereMoneyGoes}</h3>
         <div className="mt-3">
           <CategoryDonut />
         </div>
 
-        <h3 className="mt-6 font-semibold text-[var(--text)]">近六個月支出趨勢</h3>
+        <h3 className="mt-6 font-semibold text-[var(--text)]">{t.trendTitle}</h3>
         <div className="mt-3">
           <TrendBars />
         </div>
 
-        <h3 className="mt-6 font-semibold text-[var(--text)]">本月預算進度</h3>
+        <h3 className="mt-6 font-semibold text-[var(--text)]">{t.budgetProgressTitle}</h3>
         <div className="mt-3">
           <BudgetProgress />
         </div>
       </section>
 
       <section
-        aria-label="查帳與改帳範例"
+        aria-label={t.lookupAria}
         className="rounded-[var(--radius)] bg-[var(--surface)] p-4 sm:p-5"
       >
-        <h2 className="text-lg font-semibold text-[var(--text)]">查帳、改帳也是一句話</h2>
+        <h2 className="text-lg font-semibold text-[var(--text)]">{t.lookupTitle}</h2>
         <div className="mt-4 space-y-2.5">
-          <ChatBubble from="user">上週交通花多少？</ChatBubble>
+          <ChatBubble from="user">{t.lookupQ}</ChatBubble>
           <ChatBubble from="muse">
-            上週交通共 <span className="money font-semibold">NT$310</span>，共 4 筆：
+            {t.lookupA1}
+            <span className="money font-semibold">NT$310</span>
+            {t.lookupA2}
             <span className="mt-2 block rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
-              <span className="flex justify-between gap-3">
-                <span>捷運</span>
-                <span className="money">-NT$30</span>
-              </span>
-              <span className="mt-1 flex justify-between gap-3">
-                <span>公車</span>
-                <span className="money">-NT$15</span>
-              </span>
-              <span className="mt-1 flex justify-between gap-3">
-                <span>計程車</span>
-                <span className="money">-NT$235</span>
-              </span>
-              <span className="mt-1 flex justify-between gap-3">
-                <span>捷運</span>
-                <span className="money">-NT$30</span>
-              </span>
+              {[30, 15, 235, 30].map((amount, i) => (
+                <span
+                  key={i}
+                  className={`flex justify-between gap-3 ${i > 0 ? "mt-1" : ""}`}
+                >
+                  <span>{t.transportRows[i]}</span>
+                  <span className="money">-NT${amount}</span>
+                </span>
+              ))}
             </span>
           </ChatBubble>
-          <ChatBubble from="user">剛才午餐記錯了，是 150</ChatBubble>
+          <ChatBubble from="user">{t.fixLunchQ}</ChatBubble>
           <ChatBubble from="muse">
-            改好了
-            <RecordCard title="午餐" amount="-NT$150" meta="分類：餐飲 · 今天（已更新）" />
+            {t.fixed}
+            <RecordCard title={t.lunch} amount="-NT$150" meta={t.lunchMetaUpdated} />
           </ChatBubble>
-          <ChatBubble from="user">刪掉昨天那筆購物</ChatBubble>
+          <ChatBubble from="user">{t.deleteShoppingQ}</ChatBubble>
           <ChatBubble from="muse">
-            刪掉了：昨天購物 <span className="money font-semibold">-NT$890</span>
-            。需要我再確認一次這個月剩多少嗎？
+            {t.deletedA1}
+            <span className="money font-semibold">-NT$890</span>
+            {t.deletedA2}
           </ChatBubble>
         </div>
-        <p className="mt-3 text-xs text-[var(--dim)]">以上對話與金額皆為示意。</p>
+        <p className="mt-3 text-xs text-[var(--dim)]">{t.examplesFootnote}</p>
       </section>
     </div>
   );
@@ -1627,18 +1606,17 @@ function SetupPage({
 }: {
   copyText: (text: string, doneMsg: string) => void;
 }) {
+  const t = useT();
   return (
     <section
-      aria-label="設定步驟"
+      aria-label={t.setupAria}
       className="rounded-[var(--radius)] bg-[var(--surface)] p-4 sm:p-5"
     >
-      <h2 className="text-lg font-semibold text-[var(--text)]">三個步驟，Muse 會帶你完成</h2>
-      <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-        你只需要建立一把鑰匙、把它存好，剩下的設定 Muse 會照這個空間的規格自己完成。
-      </p>
+      <h2 className="text-lg font-semibold text-[var(--text)]">{t.setupTitle}</h2>
+      <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{t.setupNote}</p>
       <ol className="mt-5 list-none space-y-5">
-        <Step number={1} title="到網站建立一把鑰匙">
-          到{" "}
+        <Step number={1} title={t.step1Title}>
+          {t.step1Before}
           <a
             href="https://money-tracker.xyz"
             target="_blank"
@@ -1646,26 +1624,23 @@ function SetupPage({
             className="font-medium text-[var(--accent)] underline underline-offset-4"
           >
             money-tracker.xyz
-          </a>{" "}
-          用你自己的帳號登入，進「設定」頁，在「API Token」區塊建立一把鑰匙（名稱例如
-          Muse）。鑰匙只會顯示一次，先不要關掉那個畫面。
+          </a>
+          {t.step1After}
         </Step>
-        <Step number={2} title="存進你自己的安全憑證空間">
-          把鑰匙存進你自己 Muse
-          的安全憑證空間——跟你的 Muse 說一聲，它會引導你完成。不要把鑰匙貼進聊天，也不要存進任何空間（包括這一個）。
+        <Step number={2} title={t.step2Title}>
+          {t.step2Body}
         </Step>
-        <Step number={3} title="跟 Muse 說「幫我連」">
-          複製下面這句貼給你的 Muse，它會完成連接並先確認真的通了，之後你就可以直接說「記一筆午餐
-          120」。
+        <Step number={3} title={t.step3Title}>
+          {t.step3Body}
         </Step>
       </ol>
       <button
         type="button"
-        onClick={() => copyText(COPY_COMMAND, "已複製，貼給你自己的 Muse 就好。")}
+        onClick={() => copyText(t.copyCommand, t.copiedPaste)}
         className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-3 font-semibold text-[var(--on-accent)]"
       >
         <CopyIcon />
-        複製「幫我連 money-tracker 記帳」
+        {t.copyButton}
       </button>
       <a
         href="https://money-tracker.xyz"
@@ -1673,78 +1648,42 @@ function SetupPage({
         rel="noreferrer"
         className="mt-2 block rounded-lg border border-[var(--border)] px-4 py-2.5 text-center font-semibold text-[var(--text)]"
       >
-        前往 money-tracker.xyz 建立鑰匙
+        {t.goCreateKey}
       </a>
-      <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
-        連接功能已開通，現在就可以連。你的 Muse 連好後會先確認真的通了，才會告訴你完成。
-      </p>
+      <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">{t.setupLiveNote}</p>
       <p className="mt-2 text-sm leading-relaxed text-[var(--text)]">
-        第一次連，Muse 會帶你設定分類和預算，用講的就好。
+        {t.setupWizardNote}
       </p>
     </section>
   );
 }
 
-const FAQS: { q: string; a: string }[] = [
-  {
-    q: "我需要懂任何技術嗎？",
-    a: "不用。把首頁那句話複製給你自己的 Muse，它會照這個空間的規格幫你設定；你只需要照它的引導，在網站上建立一把鑰匙並存進你自己的憑證空間。",
-  },
-  {
-    q: "我的鑰匙會被分享者或其他人拿到嗎？",
-    a: "不會。鑰匙只存在你自己 Muse 的安全憑證空間，這個空間不接收、不保存任何人的鑰匙。分享這個空間只是分享連接方法，不含任何人的帳號或帳本，每個人連自己的帳號、只看得到自己的帳。",
-  },
-  {
-    q: "不想用了，怎麼停？",
-    a: "到 money-tracker.xyz 設定頁撤銷那把鑰匙（立即失效），再把你自己憑證空間裡的 money-tracker 連接移除就好。",
-  },
-  {
-    q: "除了 Muse，其他 AI 也能用嗎？",
-    a: "可以。money-tracker 也支援其他常見的 AI 工具連接，連的都是你自己的帳本；想用哪一個，跟你的 Muse 說，它會告訴你怎麼連。",
-  },
-  {
-    q: "記錯了怎麼辦？",
-    a: "直接跟你的 Muse 說「把剛才那筆改成 150」或「刪掉昨天那筆午餐」，它會幫你修改或刪除，不需要打開任何記帳畫面。",
-  },
-];
-
 function SafetyPage() {
+  const t = useT();
   return (
     <div className="space-y-4">
       <section
-        aria-label="鑰匙安全說明"
+        aria-label={t.safetyAria}
         className="rounded-[var(--radius)] bg-[var(--surface)] p-4 sm:p-5"
       >
-        <h2 className="text-lg font-semibold text-[var(--text)]">你的鑰匙只屬於你</h2>
+        <h2 className="text-lg font-semibold text-[var(--text)]">{t.safetyTitle}</h2>
         <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-[var(--text)]">
-          <li className="flex gap-2">
-            <CheckIcon />
-            <span>
-              鑰匙只存在你自己的安全憑證空間。不要貼給別人、不要貼進聊天、不要存進任何空間。
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <CheckIcon />
-            <span>
-              分享這個空間只是分享連接方法，不含任何人的帳號、鑰匙或帳本；每個人連自己的帳號、看自己的帳。
-            </span>
-          </li>
-          <li className="flex gap-2">
-            <CheckIcon />
-            <span>
-              隨時可停：到 money-tracker.xyz 設定頁撤銷鑰匙（立即失效），並移除自己憑證空間裡的連接。
-            </span>
-          </li>
+          {t.safetyPoints.map((point) => (
+            <li key={point} className="flex gap-2">
+              <CheckIcon />
+              <span>{point}</span>
+            </li>
+          ))}
         </ul>
       </section>
 
       <section
-        aria-label="常見問題"
+        aria-label={t.faqAria}
         className="rounded-[var(--radius)] bg-[var(--surface)] p-4 sm:p-5"
       >
-        <h2 className="text-lg font-semibold text-[var(--text)]">常見問題</h2>
+        <h2 className="text-lg font-semibold text-[var(--text)]">{t.faqTitle}</h2>
         <div className="mt-2 divide-y divide-[var(--border)]">
-          {FAQS.map((faq) => (
+          {t.faqs.map((faq) => (
             <details key={faq.q} className="group py-1">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-2.5 font-medium text-[var(--text)] [&::-webkit-details-marker]:hidden">
                 {faq.q}
@@ -1766,7 +1705,23 @@ function SafetyPage() {
 
 // ---- app shell ---------------------------------------------------------------
 
+const LOCALE_STORAGE_KEY = "money-tracker-locale";
+
+function initialLocale(): Locale {
+  try {
+    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (saved === "zh" || saved === "en" || saved === "ja" || saved === "ko") {
+      return saved;
+    }
+  } catch {
+    // storage unavailable; fall through to the default
+  }
+  return "zh";
+}
+
 export function App() {
+  const [locale, setLocale] = useState<Locale>(initialLocale);
+  const t = STRINGS[locale];
   const [page, setPage] = useState<Page>("home");
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1782,9 +1737,23 @@ export function App() {
       await navigator.clipboard.writeText(text);
       showToast(doneMsg);
     } catch {
-      showToast("複製失敗，請手動輸入這句話。");
+      showToast(t.copyFailed);
     }
   };
+
+  const changeLocale = (next: Locale) => {
+    setLocale(next);
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    } catch {
+      // storage unavailable; the choice still applies for this visit
+    }
+  };
+
+  useEffect(() => {
+    const option = LOCALE_OPTIONS.find((o) => o.id === locale);
+    if (option) document.documentElement.lang = option.htmlLang;
+  }, [locale]);
 
   const goTo = (next: Page) => {
     setPage(next);
@@ -1792,28 +1761,56 @@ export function App() {
   };
 
   return (
+    <LocaleContext.Provider value={{ locale, t }}>
     <div className="min-h-dvh-safe bg-[var(--bg)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <main className="mx-auto w-full max-w-2xl px-4 pb-24 pt-4 sm:pt-6">
+        <div className="mb-3 flex justify-end">
+          <div
+            role="group"
+            aria-label={t.languageAria}
+            className="flex gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5"
+          >
+            {LOCALE_OPTIONS.map((option) => {
+              const active = locale === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  lang={option.htmlLang}
+                  onClick={() => changeLocale(option.id)}
+                  className={
+                    active
+                      ? "rounded-full bg-[var(--accent)] px-3 py-1 text-[13px] font-semibold text-[var(--on-accent)]"
+                      : "rounded-full px-3 py-1 text-[13px] font-medium text-[var(--dim)]"
+                  }
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <nav
-          aria-label="頁面切換"
+          aria-label={t.navAria}
           className="mb-4 grid grid-cols-4 gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1"
         >
-          {PAGES.map((p) => {
-            const active = page === p.id;
+          {PAGE_IDS.map((id) => {
+            const active = page === id;
             return (
               <button
-                key={p.id}
+                key={id}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                onClick={() => goTo(p.id)}
+                onClick={() => goTo(id)}
                 className={
                   active
                     ? "rounded-full bg-[var(--accent)] px-2 py-2 text-sm font-semibold text-[var(--on-accent)]"
                     : "rounded-full px-2 py-2 text-sm font-medium text-[var(--dim)]"
                 }
               >
-                {p.label}
+                {t.pages[id]}
               </button>
             );
           })}
@@ -1836,5 +1833,6 @@ export function App() {
         </div>
       )}
     </div>
+    </LocaleContext.Provider>
   );
 }

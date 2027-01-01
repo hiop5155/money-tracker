@@ -22,7 +22,15 @@ first.
 **For the user (the page).** `client/src/App.tsx` is a guide page, not a
 ledger, and it contains no technical detail at all — everything meant for a
 Muse lives only in `getSetup`. It has four pages, switched by a tab bar at
-the top, phone-first and light/dark aware:
+the top, phone-first and light/dark aware. The page is multilingual —
+Traditional Chinese (default), English, Japanese, and Korean — via the
+string dictionary in `client/src/i18n.ts` and a language switcher above the
+tab bar (中文 / EN / 日本語 / 한국어): all four pages, the home-page
+animated conversation, chart labels, and the copyable connect command /
+example sentences switch instantly, the choice is remembered in
+`localStorage` (language preference only — still no token storage), and the
+hero conversation replays in the new language. The `getSetup` spec itself
+stays a single Chinese version, since its audience is agents, not users.
 
 - **首頁 (Home, the default page)** — the value proposition up front
   ("說一句話，帳就記好了" — say one sentence and it's logged), an animated
@@ -129,6 +137,7 @@ not set up yet, and then bookkeeping is just conversation.
 ```
 space.json            Space metadata (name, description, entry)
 client/               React guide page (src/App.tsx is the whole UI;
+                      src/i18n.ts holds the zh-Hant / en / ja / ko strings;
                       src/assets/muse-avatar.jpg is Muse's default avatar,
                       used in the home-page chat mockup)
 server/src/actions.ts getSetup spec + legacy signpost actions
