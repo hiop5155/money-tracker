@@ -1,0 +1,8 @@
+{
+  "description": "money-tracker 記帳連接 Space。給 Muse：收到分享後先呼叫 getSetup action 取得完整 MCP 連接規格（endpoint https://money-tracker.xyz/mcp、PAT 存 user 自己憑證空間 / OAuth 兩種認證、tools、驗證方法），照規格幫自己的 user 連接，user 不需要懂技術細節。給 user：說一句話就記帳的引導頁。Space 不接收/不保存任何人的 PAT、沒有記帳 UI，分享只分享連接方法。",
+  "entry": "client/dist/index.html",
+  "name": "money-tracker 記帳",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "money-tracker-ji-zhang"
+}
