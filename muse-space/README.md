@@ -10,8 +10,9 @@ with no app to open and no form to fill in.
 
 **For the user's Muse (machine-readable).** The `getSetup` server action
 (`server/src/actions.ts`) returns the complete, structured connection spec:
-the MCP endpoint, transport, tool list, both auth paths with step-by-step
-instructions, PAT handling principles, post-connect verification steps, and a
+the MCP endpoint, transport, the 16-tool list, both auth paths with
+step-by-step instructions, PAT handling principles, post-connect verification
+steps, the first-connect wizard (see below), paid-feature notes, and a
 one-line explanation template for the user. A Muse that receives this shared
 Space reads `getSetup` and can set its own user up end to end; the user never
 has to understand or relay any technical detail. The Space description in
@@ -19,10 +20,34 @@ has to understand or relay any technical detail. The Space description in
 first.
 
 **For the user (the page).** `client/src/App.tsx` is a guide page, not a
-ledger: the value proposition up front, a labeled example conversation,
-copyable example sentences, a one-tap copy of the command to paste to their
-own Muse ("幫我連 money-tracker MCP…"), three setup steps, a safety
-checklist, and an FAQ. Phone-first, light/dark aware.
+ledger, and it contains no technical detail at all — everything meant for a
+Muse lives only in `getSetup`. It has four pages, switched by a tab bar at
+the top, phone-first and light/dark aware:
+
+- **首頁 (Home, the default page)** — the value proposition up front
+  ("說一句話，帳就記好了" — say one sentence and it's logged), an animated
+  mockup of the default Muse chat interface playing one continuous
+  conversation (voice input → transcription → send → one second of thinking
+  → result card/chart, four turns accumulating in the same thread, with
+  progress segments, pause/play, prev/next, and swipe; reduced-motion shows
+  the finished conversation with no autoplay), and a one-tap copy of the
+  command to paste to their own Muse
+  ("幫我連 money-tracker 記帳，照這個空間的規格設定就好。").
+- **範例 (Examples)** — rendered mockups, not plain text: a phone-style chat
+  with bubbles and record cards, a monthly summary card with income /
+  expenses / balance and per-category bars, rendered charts (a category-share
+  donut, a six-month spending trend, and a monthly budget progress bar — all
+  consistent with the summary card's figures), and query / edit / delete
+  exchanges. All amounts are labeled as illustrative, and the example
+  sentences are copyable chips.
+- **設定 (Setup)** — three steps in plain user language: create a key on
+  money-tracker.xyz, store it in their own secure credential storage, then
+  tell their Muse to connect, plus a note that on first connect their Muse
+  walks them through choosing categories and a budget by voice/text. No
+  provider/host/auth fields for the user to fill in — their Muse handles
+  that from `getSetup`.
+- **安全與問題 (Safety & FAQ)** — where the key lives, what sharing does
+  and doesn't share, how to revoke, and common questions.
 
 ## No PAT ever touches this Space
 
@@ -45,15 +70,35 @@ money-tracker settings page.
 
 ## The MCP connection
 
-money-tracker exposes a remote MCP server (Streamable HTTP, stateless
-JSON-RPC) at:
+The money-tracker remote MCP server is **live** with full bookkeeping
+coverage (deployed and verified: OAuth discovery, `401` on unauthenticated
+requests, `initialize`, `tools/list` returning all 16 tools, and real
+`get_month_summary` / `get_setup_status` reads). It speaks Streamable HTTP
+with stateless JSON-RPC at:
 
 ```
 https://money-tracker.xyz/mcp
 ```
 
-Tools: `get_month_summary`, `list_expenses`, `add_expense`,
-`update_expense`, `delete_expense`, `list_categories`.
+Tools (16): `get_month_summary`, `list_expenses`, `add_expense`,
+`update_expense`, `delete_expense`, `list_categories`, `add_category`,
+`delete_category`, `get_budget`, `set_budget`, `list_recurring`,
+`add_recurring`, `update_recurring`, `delete_recurring` (future records
+only, history kept — same as the web UI), `import_expenses`, and
+`get_setup_status`.
+
+**First-connect wizard.** After connecting, the user's Muse calls
+`get_setup_status`; if the ledger needs setup (no categories / no budget),
+it walks the user through choosing categories → setting a monthly budget →
+adding recurring expenses → logging a first entry, all in conversation.
+The wizard spec ships in `getSetup` (`firstConnectWizard`), so a receiving
+Muse knows to run it without the user asking.
+
+**Paid features stay paid.** `import_expenses` (batch import) is a paid
+feature enforced server-side with the same entitlement check as the web
+CSV import; free accounts get `UPGRADE_REQUIRED` and are pointed to the
+website to upgrade — no payment happens over MCP, and the paywall cannot
+be bypassed through it.
 
 Two auth paths:
 
@@ -70,17 +115,22 @@ Full connection docs, including per-client examples, live in
 
 ## Sharing
 
-Share the Space from Muse like any other Space. The recipient opens it,
-taps the copy button, and pastes the command to their own Muse — that Muse
-reads `getSetup`, walks them through creating their own token and storing it
-in their own credential storage, verifies the connection (`tools/list` plus
-a `get_month_summary` read), and then bookkeeping is just conversation.
+Share the Space from Muse like any other Space. The recipient lands on the
+Home page, taps the copy button, and pastes the command
+("幫我連 money-tracker 記帳，照這個空間的規格設定就好。") to their own
+Muse — that Muse reads `getSetup`, walks them through creating their own
+token and storing it in their own credential storage, verifies the
+connection (`tools/list` = 16 tools, plus `get_setup_status` and a
+`get_month_summary` read), runs the first-connect wizard if the ledger is
+not set up yet, and then bookkeeping is just conversation.
 
 ## Layout
 
 ```
 space.json            Space metadata (name, description, entry)
-client/               React guide page (src/App.tsx is the whole UI)
+client/               React guide page (src/App.tsx is the whole UI;
+                      src/assets/muse-avatar.jpg is Muse's default avatar,
+                      used in the home-page chat mockup)
 server/src/actions.ts getSetup spec + legacy signpost actions
 server/src/schema.ts  Intentionally empty — the Space stores no data
 drizzle/              Migration history (ends with no tables)
