@@ -605,11 +605,13 @@ describe('MCP full bookkeeping tools', () => {
         // Budget step must ask monthly, yearly, and per-category (skippable,
         // but asked) so defaults are never left in place silently.
         assert.match(status.structuredContent.suggestedNextSteps[1], /Step 2\/5 budget/);
-        assert.match(status.structuredContent.suggestedNextSteps[1], /yearly/);
+        assert.match(status.structuredContent.suggestedNextSteps[1], /yearly: 0/);
         assert.match(status.structuredContent.suggestedNextSteps[1], /Per-category/);
+        assert.match(status.structuredContent.suggestedNextSteps[1], /monthly \(or yearly/);
         assert.match(status.structuredContent.suggestedNextSteps[1], /each must be asked/);
-        // Recurring step must ask the setting period; endDate is required.
+        // Recurring step must ask the setting period and income type; endDate is required.
         assert.match(status.structuredContent.suggestedNextSteps[2], /Step 3\/5 recurring/);
+        assert.match(status.structuredContent.suggestedNextSteps[2], /type: "income"/);
         assert.match(status.structuredContent.suggestedNextSteps[2], /setting period/);
         assert.match(status.structuredContent.suggestedNextSteps[2], /endDate is required/);
         assert.match(status.structuredContent.suggestedNextSteps[2], /never silently default/);
