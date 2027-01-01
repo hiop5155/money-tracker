@@ -168,6 +168,11 @@ export default {
         apiTokenRevoke: 'Revoke',
         apiTokenRevokeConfirm: 'Revoke',
         apiTokenRevoked: 'Revoked',
+        oauthGrantsTitle: 'Connected Apps (MCP)',
+        oauthGrantsDesc: 'AI apps connected through OAuth (such as Claude.ai or ChatGPT) can access your ledger via the MCP endpoint. Revoke a connection to cut off its access immediately.',
+        oauthGrantsEmpty: 'No connected apps yet.',
+        oauthScopeRead: 'Read ledger',
+        oauthScopeWrite: 'Write ledger',
     },
     calendar: {
         weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],

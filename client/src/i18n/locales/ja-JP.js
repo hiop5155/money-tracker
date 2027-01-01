@@ -168,6 +168,11 @@ export default {
         apiTokenRevoke: '失効',
         apiTokenRevokeConfirm: '失効する',
         apiTokenRevoked: '失効済み',
+        oauthGrantsTitle: '接続済みアプリ (MCP)',
+        oauthGrantsDesc: 'OAuth で接続した AI アプリ（Claude.ai、ChatGPT など）は MCP エンドポイント経由で家計簿にアクセスできます。接続を取り消すとアクセスは即座に遮断されます。',
+        oauthGrantsEmpty: '接続済みアプリはまだありません。',
+        oauthScopeRead: '家計簿の読み取り',
+        oauthScopeWrite: '家計簿への書き込み',
     },
     calendar: {
         weekdays: ['日', '月', '火', '水', '木', '金', '土'],

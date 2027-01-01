@@ -44,6 +44,8 @@ npx wrangler d1 migrations apply money-tracker-db --remote
   - `cf-api/routes/recurring.js` — `/api/recurring` (deleting a rule deletes only future expenses `date > today` in UTC+8; past/today records are preserved).
   - `cf-api/routes/utilities.js` — `/api/stocks/price/:ticker`, `/api/import/csv`.
   - `cf-api/routes/payment.js` — Helio Web3 payment status, cancel, and webhook routes.
+  - `cf-api/routes/oauth.js` — connected-app (OAuth grant) list/revoke for settings UI (`/api/oauth/grants`, `jwtAuth` only).
+- **MCP server + OAuth 2.1:** `functions/mcp.js` (`POST /mcp`, Streamable HTTP, stateless; implementation `cf-api/mcp.js`), `functions/oauth/[[route]].js` (dynamic registration, consent reusing Google sign-in, token, revoke; implementation `cf-api/oauth.js`), discovery metadata under `functions/.well-known/`. Auth: PAT Bearer (full ledger access) or OAuth access token (scoped `ledger:read`/`ledger:write`); login JWT is not accepted on `/mcp`. See `docs/mcp.md`.
 - **Note on Cloudflare Pages routing:** Helper modules must live outside `functions/` (in `cf-api/`) so Cloudflare Pages does not expose them as HTTP routes.
 
 ### Important Patterns
@@ -54,6 +56,7 @@ npx wrangler d1 migrations apply money-tracker-db --remote
 
 ### Test Files & CI
 - `tests/functions-api.test.mjs` — Cloudflare Functions API integration tests (`node:test` + `node:sqlite`)
+- `tests/mcp-oauth.test.mjs` — MCP endpoint + OAuth 2.1 flow tests (same harness)
 - `client/src/tests/*.test.{js,jsx}` — Frontend unit & component tests (Vitest)
 - `.github/workflows/ci.yml` — Runs client lint, build, Vitest, and Functions API tests on PRs and pushes to `main`.
 - `server/openapi.yaml` — OpenAPI 3.0 specification for the API.

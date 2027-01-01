@@ -168,6 +168,11 @@ export default {
         apiTokenRevoke: '폐기',
         apiTokenRevokeConfirm: '폐기 확인',
         apiTokenRevoked: '폐기됨',
+        oauthGrantsTitle: '연결된 앱 (MCP)',
+        oauthGrantsDesc: 'OAuth로 연결한 AI 앱(Claude.ai, ChatGPT 등)은 MCP 엔드포인트를 통해 가계부에 접근할 수 있습니다. 연결을 해지하면 접근이 즉시 차단됩니다.',
+        oauthGrantsEmpty: '연결된 앱이 아직 없습니다.',
+        oauthScopeRead: '가계부 읽기',
+        oauthScopeWrite: '가계부 쓰기',
     },
     calendar: {
         weekdays: ['일', '월', '화', '수', '목', '금', '토'],
