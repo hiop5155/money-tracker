@@ -3,7 +3,6 @@ import { Plus, Edit, Trash2, Loader2, X, CheckCircle2, MinusCircle, Receipt, Tre
 import MonthSelector from './MonthSelector';
 import { getCalcUrl } from '../../utils/calcUrl';
 
-import { usePlan } from '../../context/PlanContext';
 import { useTranslation } from '../../i18n';
 
 // Format amount compactly for mobile calendar cells to prevent truncation (e.g. $1... bug)
@@ -31,12 +30,8 @@ const CalendarView = ({
     selectedDate,
     monthlyExpenses,
     selectedDateExpenses,
-    monthlyTotal,
-    yearlyTotal,
     monthlyIncome,
-    yearlyIncome,
     budgets,
-    expenses,
     categories,
     onPrevMonth,
     onNextMonth,
@@ -48,7 +43,6 @@ const CalendarView = ({
     deletingId,
 }) => {
     const { t, formatCurrency, language } = useTranslation();
-    const { isPro, userPlan, openUpgradeModal } = usePlan();
     // Guard clause: Ensure currentDate has a value
     const safeDate = currentDate || new Date();
     const currentYear = safeDate.getFullYear();

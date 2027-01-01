@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Lightbulb, AlertTriangle, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { generateInsights } from '../../utils/insightEngine';
 import { useTranslation } from '../../i18n';

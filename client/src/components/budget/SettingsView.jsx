@@ -34,7 +34,7 @@ const SettingsView = ({
     onDeleteAccount = () => {},
 }) => {
     // 方案權限直接由金流模組取得 (無須 Props Drilling)
-    const { isPro, userPlan, openUpgradeModal, onOpenUpgrade, requirePro } = usePlan();
+    const { isPro, openUpgradeModal, onOpenUpgrade } = usePlan();
     const { t } = useTranslation();
 
     const [newCategory, setNewCategory] = useState('');

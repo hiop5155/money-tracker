@@ -19,7 +19,19 @@ export default defineConfig([
             },
         },
         rules: {
-            'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+            'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_', caughtErrors: 'none' }],
+            'react-hooks/set-state-in-effect': 'warn',
+            'react-hooks/preserve-manual-memoization': 'warn',
+            'react-refresh/only-export-components': 'warn',
+        },
+    },
+    {
+        files: ['vite.config.js', 'src/tests/**/*.{js,jsx}'],
+        languageOptions: {
+            globals: {
+                ...globals.browser,
+                ...globals.node,
+            },
         },
     },
 ]);

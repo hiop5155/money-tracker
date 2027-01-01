@@ -2,7 +2,6 @@ import React from 'react';
 import { Repeat, Plus, Edit, Trash2, Loader2 } from 'lucide-react';
 import { getCalcUrl } from '../../utils/calcUrl';
 
-import { usePlan } from '../../context/PlanContext';
 import { useTranslation } from '../../i18n';
 
 const RecurringView = ({
@@ -19,8 +18,6 @@ const RecurringView = ({
     const today = new Date();
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     const isExpired = (rule) => Boolean(rule.endDate) && String(rule.endDate).slice(0, 10) < todayStr;
-    // 方案權限直接由金流模組取得
-    const { isPro, userPlan, openUpgradeModal } = usePlan();
     return (
         <div className="w-full flex flex-col gap-4 animate-in fade-in duration-150 md:h-full md:overflow-hidden">
             {/* Fixed Header */}

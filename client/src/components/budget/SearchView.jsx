@@ -2,7 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { Search, Filter, X, Tag, Pencil } from 'lucide-react';
 import { getCalcUrl } from '../../utils/calcUrl';
 
-import { usePlan } from '../../context/PlanContext';
 import { useTranslation } from '../../i18n';
 
 const SearchView = ({
@@ -11,9 +10,7 @@ const SearchView = ({
     categories,
     onEditExpense,
 }) => {
-    const { t, formatCurrency } = useTranslation();
-    // 方案權限直接由金流模組取得
-    const { isPro, userPlan, openUpgradeModal } = usePlan();
+    const { t } = useTranslation();
 
     // --- Search Condition State ---
     const [searchTerm, setSearchTerm] = useState('');

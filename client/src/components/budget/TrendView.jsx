@@ -3,16 +3,13 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'rec
 import { TrendingUp, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getCalcUrl } from '../../utils/calcUrl';
 
-import { usePlan } from '../../context/PlanContext';
 import { useTranslation } from '../../i18n';
 
 const TrendView = ({
     expenses = [],
     isDark,
 }) => {
-    const { t, formatCurrency } = useTranslation();
-    // 方案權限直接由金流模組取得 (無須 Props Drilling)
-    const { isPro, userPlan, openUpgradeModal } = usePlan();
+    const { t } = useTranslation();
 
     // State for Filter
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());

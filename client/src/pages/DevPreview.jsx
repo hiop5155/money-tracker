@@ -46,7 +46,7 @@ const DevPreview = ({ isDarkMode: parentDarkMode, toggleTheme }) => {
     const [searchParams] = useSearchParams();
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'settings');
     const [testEmptyState, setTestEmptyState] = useState(searchParams.get('empty') === 'true');
-    const [isDarkMode, setIsDarkMode] = useState(searchParams.get('dark') === 'true' || parentDarkMode);
+    const [isDarkMode] = useState(searchParams.get('dark') === 'true' || parentDarkMode);
 
     return (
         <div className={`min-h-screen ${isDarkMode ? 'bg-slate-900 text-slate-100' : 'bg-gray-100 text-gray-800'}`}>

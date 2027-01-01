@@ -33,7 +33,7 @@ const CalculatorKeypad = ({ value, onChange, onSubmit, isDark }) => {
         // 2. Decimal point validation: Check if current number segment already has a decimal
         if (key === '.') {
             // Split by operators, get the last number segment
-            const parts = value.split(/[\+\-\*\/]/);
+            const parts = value.split(/[+\-*/]/);
             const currentPart = parts[parts.length - 1];
             if (currentPart.includes('.')) return;
         }

@@ -4,7 +4,6 @@ import { X, Calendar, FileText, Loader2, TrendingUp, TrendingDown, DollarSign, H
 import MonthSelector from './MonthSelector';
 import { getCalcUrl } from '../../utils/calcUrl';
 import { useTranslation } from '../../i18n';
-import { usePlan } from '../../context/PlanContext';
 
 // Chart Colors
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#6366F1', '#14B8A6', '#64748B', '#84CC16', '#0EA5E9', '#D946EF'];
@@ -201,14 +200,12 @@ const CategoryDetailModal = ({ isOpen, onClose, category, expenses, isDark, isIn
 // --- Main Component: StatsView ---
 const StatsView = ({
     isDark,
-    monthlyTotal,
     yearlyTotal,
     monthlyIncome,
     yearlyIncome,
     budgets,
     monthlyExpenses = [],
     yearlyExpenses = [],
-    categories = [],
     currentYear,
     currentMonth,
     currentDate,
@@ -217,8 +214,6 @@ const StatsView = ({
     onDateChange,
 }) => {
     const { t } = useTranslation();
-    // 方案權限直接由金流模組取得 (無須 Props Drilling)
-    const { isPro, userPlan, openUpgradeModal } = usePlan();
 
     // State for Time Range (Monthly / Yearly)
     const [viewMode, setViewMode] = useState(() => {
