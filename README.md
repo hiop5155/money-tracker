@@ -12,7 +12,6 @@ The Money Tracker allows users to track their expenses and income, manage catego
 - **Backend (Production):** Cloudflare Pages Functions with Hono (`functions/api/[[route]].js` + `cf-api/`)
 - **Database (Production):** Cloudflare D1 (`migrations/0001_initial_schema.sql`)
 - **Authentication:** Google OAuth + 30-day JWT (`HS256`) + revocable Personal API Tokens (`mt_pat_...`)
-- **Legacy Backend (Reference only):** `server/` (Express + MongoDB) and `api/` (Vercel)
 
 ## Features
 

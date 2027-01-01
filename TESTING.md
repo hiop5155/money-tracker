@@ -31,7 +31,3 @@ npm run lint --prefix client
 npm test --prefix client -- --run
 npm run build --prefix client
 ```
-
-## Legacy Backend Tests (Express / Jest)
-
-Located in `server/tests/` (`logic.test.js`, `api.test.js`) for the legacy Express + MongoDB server. These are not part of the Cloudflare Pages production path.
