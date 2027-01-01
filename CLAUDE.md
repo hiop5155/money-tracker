@@ -1,78 +1,59 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) and other coding agents when working with code in this repository.
 
 ## Project Overview
 
-Money Tracker is a full-stack personal finance app. Frontend: React 19 + Vite + Tailwind CSS v4. Backend: Node.js + Express.js v5 + MongoDB (Mongoose). UI language is Traditional Chinese (zh-TW).
+Money Tracker is a full-stack personal finance app deployed on **Cloudflare Pages + Cloudflare D1**.
+- **Frontend:** React 19 + Vite + Tailwind CSS v4 (`client/`), i18n (`zh-TW`, `en-US`, `ja-JP`, `ko-KR`).
+- **Production Backend:** Cloudflare Pages Functions using **Hono** (`functions/api/[[route]].js`) + modular routes in `cf-api/` + **Cloudflare D1** (`migrations/0001_initial_schema.sql`).
+- **Legacy Backend (reference only):** `server/` (Express + MongoDB) and `api/` + `vercel.json` are legacy pre-Cloudflare files. Do not add new production features to `server/` unless explicitly requested.
 
 ## Commands
 
-### Backend (from `server/`)
+### Root
 ```bash
-npm start          # Start server on port 5001
-npm test           # Run Jest + Supertest integration tests
-npm run format     # Prettier formatting
+npm install                    # Install root deps (Hono, Prettier)
+npm run build                  # Build client for Cloudflare Pages
+npm run test:functions         # Run Cloudflare Functions API tests (node:test + node:sqlite)
+npm run format                 # Format entire project with Prettier
 ```
 
 ### Frontend (from `client/`)
 ```bash
-npm run dev        # Start Vite dev server on port 5173
-npm run build      # Production build to dist/
-npm test           # Run Vitest + React Testing Library tests
-npm run format     # Prettier formatting
+npm run dev                    # Start Vite dev server on port 5173
+npm run build                  # Production build to client/dist/
+npm run lint                   # Run ESLint
+npm test -- --run              # Run Vitest + React Testing Library tests once
+npm run format                 # Prettier formatting
 ```
 
-### Root
+### Cloudflare D1 Migrations
 ```bash
-npm run format     # Format entire project
+npx wrangler d1 migrations apply money-tracker-db --local
+npx wrangler d1 migrations apply money-tracker-db --remote
 ```
-
-## Environment Setup
-
-**`server/.env`:**
-```
-PORT=5001
-MONGODB_URI=mongodb://127.0.0.1:27017/money_tracker
-JWT_SECRET=thisismysecretkey123456
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASS=your_app_password
-NODE_ENV=test        # Set for test runs
-```
-
-**`client/.env`** (optional):
-```
-VITE_API_URL=http://localhost:5001/api
-```
-
-The Vite dev server proxies all `/api` requests to `http://localhost:5001` automatically.
 
 ## Architecture
 
-### Data Flow
-1. Client stores JWT in `localStorage`; all requests via the `useApi` hook inject `Authorization: Bearer <token>`
-2. Server `auth` middleware verifies JWT and attaches `req.user`; all data queries filter by `userId`
-3. `useBudgetData` hook is the central client-side state manager — fetches expenses, categories, budgets, and recurring rules
-
-### Key Data Models (server/models/)
-- **User** — email, bcrypt password, email verification OTP, reset OTP
-- **Expense** — transactions (income/expense type), linked to User + Category; recurring ones have a `recurringId`
-- **Category** — user-defined, initialized with defaults on first login
-- **Budget** — monthly/yearly limits, per-category limits
-- **RecurringExpense** — templates; editing/deleting preserves past generated Expense records
+### Cloudflare Pages Functions API (`functions/api/[[route]].js` + `cf-api/`)
+- Entrypoint: `functions/api/[[route]].js` mounts Hono on `/api` and registers routes from `cf-api/routes/`:
+  - `cf-api/middleware/auth.js` — `auth` (accepts login JWT or `mt_pat_` PAT), `jwtAuth` (login JWT only), `ensureApiTokensSchema`, Pro status helpers.
+  - `cf-api/routes/auth.js` — Google OAuth (`/api/auth/google`, 30-day JWT `exp`), account deletion (`/api/auth/delete`), PAT CRUD (`/api/api-tokens`).
+  - `cf-api/routes/ledger.js` — `/api/data`, `/api/expenses`, `/api/categories`, `/api/budget`.
+  - `cf-api/routes/recurring.js` — `/api/recurring` (deleting a rule deletes only future expenses `date > today` in UTC+8; past/today records are preserved).
+  - `cf-api/routes/utilities.js` — `/api/stocks/price/:ticker`, `/api/import/csv`.
+  - `cf-api/routes/payment.js` — Helio Web3 payment status, cancel, and webhook routes.
+- **Note on Cloudflare Pages routing:** Helper modules must live outside `functions/` (in `cf-api/`) so Cloudflare Pages does not expose them as HTTP routes.
 
 ### Important Patterns
-- **Data isolation:** Every Mongoose query includes `userId` — users can never access each other's data
-- **Soft delete:** Accounts deactivated by setting `isVerified = false`, not hard-deleted
-- **Recurring transactions:** RecurringExpense generates individual Expense documents linked via `recurringId`; past records are preserved on rule changes
-- **AI Insights:** Entirely local statistical engine (`client/src/utils/insightEngine.js`) — no external API calls
+- **Secrets & Fail-Closed Auth:** `JWT_SECRET` must be set as a Cloudflare Pages secret; signing and verification fail closed with `500 SERVER_MISCONFIGURED` if unset.
+- **Personal API Tokens (PAT):** Prefix `mt_pat_`, SHA-256 hash stored in `api_tokens`. Allowed on ledger endpoints (`auth`), blocked with `403` on sensitive endpoints (`jwtAuth`).
+- **Data Isolation:** Every D1 query filters by `user_id`.
+- **AI Insights:** Local statistical engine (`client/src/utils/insightEngine.js`) — no external AI API calls.
 
-### Test Files
-- `server/tests/api.test.js` — route integration tests
-- `server/tests/logic.test.js` — business logic unit tests
-- `client/src/tests/components.test.jsx` — component tests
-- `client/src/tests/insightEngine.test.js` — insight engine unit tests
-
-### Additional Docs
-- `server/openapi.yaml` — full API spec (OpenAPI 3.0)
-- `doc/code_struct_server.md` / `doc/code_struct_client.md` — detailed module breakdowns
+### Test Files & CI
+- `tests/functions-api.test.mjs` — Cloudflare Functions API integration tests (`node:test` + `node:sqlite`)
+- `client/src/tests/*.test.{js,jsx}` — Frontend unit & component tests (Vitest)
+- `.github/workflows/ci.yml` — Runs client lint, build, Vitest, and Functions API tests on PRs and pushes to `main`.
+- `server/openapi.yaml` — OpenAPI 3.0 specification for the API.

@@ -1,48 +1,37 @@
 # Testing Guide
 
-This project includes comprehensive automated tests for both backend and frontend.
+This project includes automated tests for both the Cloudflare Pages Functions API and the React frontend, executed automatically by GitHub Actions (`.github/workflows/ci.yml`).
 
-## Backend Tests (Node.js/Jest)
+## Cloudflare Functions API Tests (Node.js `node:test` + `node:sqlite`)
 
-Located in `server/tests/`.
+Located in `tests/functions-api.test.mjs` (requires Node.js 22+).
 
-- `logic.test.js`: Unit tests for recurring expense date generation.
-- `api.test.js`: Integration tests for key API endpoints (Auth, Data) using mocked Mongoose models.
+- Runs directly against `functions/api/[[route]].js` (`cf-api/`) using an in-memory `node:sqlite` wrapper that emulates Cloudflare D1.
+- Covers authentication (401, fail-closed missing `JWT_SECRET`, expired JWT), Personal API Tokens (PAT lifecycle, hash-only storage, 403 on sensitive routes, revocation, deleted-user `INNER JOIN`), per-user data isolation, recurring rule deletion (future-only), and atomic account deletion.
 
-### Setup
-
-```bash
-cd server
-npm install
-```
-
-### Run Tests
+### Run Functions API Tests
 
 ```bash
-npm test
+npm run test:functions
 ```
 
-## Frontend Tests (React/Vitest)
+## Frontend Tests (React / Vitest)
 
 Located in `client/src/tests/`.
 
 - `insightEngine.test.js`: Unit tests for Smart Insight logic.
-- `components.test.jsx`: Component tests for `ExpenseModal`, `InsightCard` using `@testing-library/react`.
+- `components.test.jsx`: Component tests for `ExpenseModal`, `InsightCard`, etc.
+- `proUpgradeModal.test.jsx`: Pro subscription modal rendering and flows.
+- `refactor_verification.test.jsx`: UI regression tests.
 
-### Setup
-
-```bash
-cd client
-npm install
-```
-
-### Run Tests
+### Run Frontend Tests & Lint
 
 ```bash
-npm test
+npm run lint --prefix client
+npm test --prefix client -- --run
+npm run build --prefix client
 ```
 
-## Adding New Tests
+## Legacy Backend Tests (Express / Jest)
 
-- **Backend**: Add `.test.js` files in `server/tests/`.
-- **Frontend**: Add `.test.js` or `.jsx` files in `client/src/tests/`.
+Located in `server/tests/` (`logic.test.js`, `api.test.js`) for the legacy Express + MongoDB server. These are not part of the Cloudflare Pages production path.

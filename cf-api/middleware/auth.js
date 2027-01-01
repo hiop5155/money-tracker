@@ -1,0 +1,136 @@
+import { verify } from 'hono/jwt';
+
+// ==========================================
+// Auth middleware
+// - auth: accepts the login JWT or a personal API token (PAT, mt_pat_ prefix)
+// - jwtAuth: login JWT only (token management, account deletion, payment, etc.)
+// Fails closed when JWT_SECRET is unset; never uses a hard-coded fallback secret.
+// ==========================================
+export const PAT_PREFIX = 'mt_pat_';
+export const JWT_EXPIRATION_SECONDS = 30 * 24 * 60 * 60; // 30 days
+
+export const sha256Hex = async (text) => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+
+// Ensures the api_tokens table exists (lazy creation, same pattern as ensurePaymentSchema).
+// The module-level flag skips the DDL on later requests in the same isolate.
+let apiTokensSchemaReady = false;
+export async function ensureApiTokensSchema(db) {
+    if (apiTokensSchemaReady) return;
+    await db.prepare(`
+        CREATE TABLE IF NOT EXISTS api_tokens (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            prefix TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_used_at TIMESTAMP NULL,
+            revoked_at TIMESTAMP NULL
+        )
+    `).run();
+    await db.prepare('CREATE INDEX IF NOT EXISTS idx_api_tokens_user_id ON api_tokens(user_id)').run();
+    apiTokensSchemaReady = true;
+}
+
+const verifyJwt = async (c, token) => {
+    const secret = c.env.JWT_SECRET;
+    if (!secret) return { error: 'misconfigured' };
+    try {
+        const payload = await verify(token, secret, 'HS256');
+        return { payload };
+    } catch {
+        return { error: 'invalid' };
+    }
+};
+
+const makeAuth = ({ allowPat }) => async (c, next) => {
+    const authHeader = c.req.header('Authorization');
+    if (!authHeader) return c.json({ error: 'Unauthorized', code: 'UNAUTHORIZED' }, 401);
+
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+
+    if (token.startsWith(PAT_PREFIX)) {
+        if (!allowPat) {
+            return c.json({ error: 'This operation accepts the login credential only, not an API token', code: 'PAT_NOT_ALLOWED' }, 403);
+        }
+        try {
+            const db = c.env.DB;
+            await ensureApiTokensSchema(db);
+            const tokenHash = await sha256Hex(token);
+            const row = await db.prepare(
+                'SELECT t.id, t.user_id, t.revoked_at, u.email FROM api_tokens t INNER JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?'
+            ).bind(tokenHash).first();
+            if (!row || row.revoked_at) {
+                return c.json({ error: 'Token is invalid or has been revoked', code: 'INVALID_TOKEN' }, 401);
+            }
+            try {
+                await db.prepare('UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?').bind(row.id).run();
+            } catch {}
+            c.set('userId', row.user_id);
+            c.set('userEmail', row.email || null);
+            c.set('authType', 'pat');
+        } catch (err) {
+            return c.json({ error: 'Token verification failed', code: 'TOKEN_VERIFICATION_FAILED' }, 500);
+        }
+        await next();
+        return;
+    }
+
+    const { payload, error } = await verifyJwt(c, token);
+    if (error === 'misconfigured') {
+        return c.json({ error: 'JWT_SECRET is not configured on the server', code: 'SERVER_MISCONFIGURED' }, 500);
+    }
+    if (error || !payload) {
+        return c.json({ error: 'Token is invalid or expired', code: 'INVALID_TOKEN' }, 401);
+    }
+
+    c.set('userId', payload.id || payload.userId);
+    c.set('userEmail', payload.email);
+    c.set('authType', 'jwt');
+    await next();
+};
+
+export const auth = makeAuth({ allowPat: true });
+export const jwtAuth = makeAuth({ allowPat: false });
+
+// ==========================================
+// 會員方案與付費身份同步輔助函式
+// 說明：絕不於程式碼中寫死任何特定用戶 Email，避免抓包洩漏。
+// 僅從 Cloudflare 環境變數 PRO_ADMIN_EMAILS 同步資料庫記錄為合法付費會員。
+// ==========================================
+export const ensureUserProStatus = async (db, env, userId, email) => {
+    if (!db || !userId) return;
+    const adminEmails = (env?.PRO_ADMIN_EMAILS || '')
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean);
+    if (!adminEmails.length) return;
+
+    const userEmail = (email || '').toLowerCase().trim();
+    if (userEmail && adminEmails.includes(userEmail)) {
+        try {
+            await db.prepare(
+                'UPDATE users SET plan_type = "pro_lifetime", plan_expires_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND (plan_type IS NULL OR plan_type != "pro_lifetime")'
+            ).bind(userId).run();
+        } catch (e) {
+            console.error('ensureUserProStatus error:', e);
+        }
+    }
+};
+
+export const checkUserIsPro = (user) => {
+    if (!user) return false;
+    const planType = user.plan_type || 'free';
+    if (planType === 'pro_lifetime' || planType === 'lifetime') return true;
+    if (user.plan_expires_at) {
+        return new Date(user.plan_expires_at) > new Date();
+    }
+    if (planType === 'pro' || planType.startsWith('pro_')) {
+        return true;
+    }
+    return false;
+};
+
