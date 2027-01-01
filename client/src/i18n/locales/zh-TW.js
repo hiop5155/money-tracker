@@ -284,7 +284,7 @@ export default {
         endDate: '結束日期',
         noteOptional: '備註 (選填)',
         notePlaceholder: '例如: 銀行扣款',
-        confirmDelete: '刪除固定支出會一併刪除相關記帳資料，確定嗎？',
+        confirmDelete: '刪除固定支出只會刪除尚未發生的相關紀錄（今天之後），今天與過去的歷史紀錄會保留，確定嗎？',
     },
     expenseModal: {
         typeExpense: '支出',
@@ -301,7 +301,7 @@ export default {
         deleteFailed: '刪除失敗',
         confirmDeleteExpense: '確定要刪除這筆支出嗎？',
         saveRecurringFailed: '儲存固定支出失敗',
-        confirmDeleteRecurring: '刪除固定支出會一併刪除相關記帳資料，確定嗎？',
+        confirmDeleteRecurring: '刪除固定支出只會刪除尚未發生的相關紀錄（今天之後），今天與過去的歷史紀錄會保留，確定嗎？',
         addCategoryFailed: '新增分類失敗',
         confirmDeleteCategory: '確定要刪除分類「{category}」嗎？',
         upgradeRequiredExport: 'CSV 資料匯出為 Pro 專業版專屬功能，請先升級解鎖。',

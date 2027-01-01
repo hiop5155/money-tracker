@@ -284,7 +284,7 @@ export default {
         endDate: '終了日',
         noteOptional: '備考 (任意)',
         notePlaceholder: '例: 口座引き落とし',
-        confirmDelete: 'この固定費ルールを削除すると関連する記録も削除されます。よろしいですか？',
+        confirmDelete: 'この固定費ルールを削除すると、明日以降の関連記録のみ削除されます。本日以前の記録は保持されます。よろしいですか？',
     },
     expenseModal: {
         typeExpense: '支出',
@@ -301,7 +301,7 @@ export default {
         deleteFailed: '削除に失敗しました',
         confirmDeleteExpense: 'この支出を削除してもよろしいですか？',
         saveRecurringFailed: '固定費の保存に失敗しました',
-        confirmDeleteRecurring: '固定費ルールを削除すると関連する支出履歴も削除されます。よろしいですか？',
+        confirmDeleteRecurring: 'この固定費ルールを削除すると、明日以降の関連記録のみ削除されます。本日以前の記録は保持されます。よろしいですか？',
         addCategoryFailed: 'カテゴリの追加に失敗しました',
         confirmDeleteCategory: 'カテゴリ「{category}」を削除してもよろしいですか？',
         upgradeRequiredExport: 'CSVエクスポートはPro専用機能です。アップグレードしてください。',
