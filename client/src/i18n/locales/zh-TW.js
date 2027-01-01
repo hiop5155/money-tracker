@@ -273,6 +273,7 @@ export default {
         empty: '目前沒有固定支出設定',
         monthly: '每月',
         yearly: '每年',
+        expired: '已過期',
         addTitle: '新增固定支出',
         editTitle: '編輯固定支出',
         formTitle: '標題',

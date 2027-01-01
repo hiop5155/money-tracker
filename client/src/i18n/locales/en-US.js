@@ -273,6 +273,7 @@ export default {
         empty: 'No recurring rules set yet',
         monthly: 'Monthly',
         yearly: 'Yearly',
+        expired: 'Expired',
         addTitle: 'Add Recurring Rule',
         editTitle: 'Edit Recurring Rule',
         formTitle: 'Title',

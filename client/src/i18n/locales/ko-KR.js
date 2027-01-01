@@ -273,6 +273,7 @@ export default {
         empty: '등록된 고정지출이 없습니다',
         monthly: '매월',
         yearly: '매년',
+        expired: '만료됨',
         addTitle: '고정지출 추가',
         editTitle: '고정지출 수정',
         formTitle: '제목',

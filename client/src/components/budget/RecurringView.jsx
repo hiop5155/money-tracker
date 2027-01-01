@@ -14,6 +14,11 @@ const RecurringView = ({
     deletingId,
 }) => {
     const { t } = useTranslation();
+    // A rule is expired once its end date is before today (local date);
+    // a rule ending today is still active.
+    const today = new Date();
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const isExpired = (rule) => Boolean(rule.endDate) && String(rule.endDate).slice(0, 10) < todayStr;
     // 方案權限直接由金流模組取得
     const { isPro, userPlan, openUpgradeModal } = usePlan();
     return (
@@ -37,20 +42,27 @@ const RecurringView = ({
                     {recurringRules.length === 0 ? (
                         <p className={`text-center py-8 ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>{t('recurring.empty')}</p>
                     ) : (
-                        recurringRules.map((rule) => (
+                        recurringRules.map((rule) => {
+                            const expired = isExpired(rule);
+                            return (
                             <div
                                 key={rule._id}
-                                className={`p-4 rounded-lg border ${isDark ? 'bg-slate-700/50 border-slate-600' : 'bg-gray-50 border-gray-100'}`}
+                                className={`p-4 rounded-lg border ${expired ? (isDark ? 'bg-slate-800/60 border-slate-700 border-dashed' : 'bg-gray-100 border-gray-200 border-dashed') : (isDark ? 'bg-slate-700/50 border-slate-600' : 'bg-gray-50 border-gray-100')}`}
                             >
                                 <div className="flex justify-between items-start">
-                                    <div>
+                                    <div className={expired ? 'opacity-55 grayscale' : ''}>
                                         <div className="flex items-center gap-2 mb-1">
-                                            <span className={`font-bold text-lg ${isDark ? 'text-slate-200' : 'text-gray-800'}`}>{rule.title}</span>
+                                            <span className={`font-bold text-lg ${expired ? (isDark ? 'text-slate-400' : 'text-gray-500') : (isDark ? 'text-slate-200' : 'text-gray-800')}`}>{rule.title}</span>
                                             <span
-                                                className={`text-xs px-2 py-0.5 rounded-full ${rule.frequency === 'monthly' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}
+                                                className={`text-xs px-2 py-0.5 rounded-full ${expired ? (isDark ? 'bg-slate-700 text-slate-400' : 'bg-gray-200 text-gray-500') : (rule.frequency === 'monthly' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700')}`}
                                             >
                                                 {rule.frequency === 'monthly' ? t('recurring.monthly') : t('recurring.yearly')}
                                             </span>
+                                            {expired && (
+                                                <span className={`text-xs px-2 py-0.5 rounded-full ${isDark ? 'bg-slate-700 text-slate-300' : 'bg-gray-300 text-gray-600'}`}>
+                                                    {t('recurring.expired')}
+                                                </span>
+                                            )}
                                         </div>
                                         <p className={`text-sm mb-2 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
                                             ${rule.amount} · {rule.category}
@@ -72,7 +84,8 @@ const RecurringView = ({
                                     </div>
                                 </div>
                             </div>
-                        ))
+                            );
+                        })
                     )}
                 </div>
             </div>

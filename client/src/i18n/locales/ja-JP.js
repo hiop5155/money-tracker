@@ -273,6 +273,7 @@ export default {
         empty: '固定費の登録はありません',
         monthly: '毎月',
         yearly: '毎年',
+        expired: '期限切れ',
         addTitle: '固定費の新規登録',
         editTitle: '固定費の編集',
         formTitle: 'タイトル',
