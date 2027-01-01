@@ -1,4 +1,4 @@
-import { auth } from '../middleware/auth.js';
+import { auth, checkUserIsPro } from '../middleware/auth.js';
 
 export function registerUtilityRoutes(app) {
 // ==========================================

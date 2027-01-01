@@ -1,4 +1,4 @@
-import { auth, ensureUserProStatus, checkUserIsPro } from '../middleware/auth.js';
+import { auth, ensureUserProStatus } from '../middleware/auth.js';
 
 export function registerLedgerRoutes(app) {
 // ==========================================
