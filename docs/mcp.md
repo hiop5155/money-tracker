@@ -51,20 +51,23 @@ confirm/adjust rather than assuming they are missing:
 1. Confirm categories → `add_category` / `delete_category`
 2. Budgets — ask all three parts (the user may skip any, but each must be
    asked): monthly budget, yearly budget (show the pre-set default and ask
-   keep/change/no limit — pass `0` for no limit so defaults are not left
-   silently, especially after a monthly change), and per-category monthly or
-   yearly limits for their main categories → one `set_budget` call with
-   whatever they chose
+   keep/change/skip; never leave it silently, especially after a monthly
+   change; yearly must be at least monthly × 12 — state that minimum and
+   offer monthly × 12 as the suggested default), and per-category monthly
+   limits for their main categories → one `set_budget` call with whatever
+   they chose. The server enforces yearly ≥ monthly × 12 on every budget
+   write (MCP and REST, including per-category limits; 0 means no limit).
 3. Ask about fixed recurring items (rent, subscriptions, salary); for each,
-   specify `type: "income"` for recurring income (defaults to `"expense"`),
-   and ask the setting period — start date plus end date or duration
+   also ask the setting period — start date plus end date or duration
    (`endDate` is required; convert durations like "12 months" to an
    `endDate` and confirm it; never silently default the period) →
    `add_recurring`
 4. Invite them to record their first entry with `add_expense`
-5. Call `complete_setup` to clear the flag. If the user declines or skips
-   setup, still call `complete_setup` so the wizard does not run again on the
-   next connect.
+5. Call `complete_setup` to clear the flag, then give the user a few usage
+   examples: record by voice or text ("lunch 120"), ask for this month's
+   summary, check how much budget is left, edit or delete an entry, and add
+   a recurring item. If the user declines or skips setup, still call
+   `complete_setup` so the wizard does not run again on the next connect.
 
 The server `instructions` returned by `initialize` describe the same flow, so
 clients pick it up automatically.

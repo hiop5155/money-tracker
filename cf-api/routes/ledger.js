@@ -1,4 +1,5 @@
 import { auth, ensureUserProStatus } from '../middleware/auth.js';
+import { budgetPairError, categoryLimitPairError } from '../budget-validation.js';
 
 export function registerLedgerRoutes(app) {
 // ==========================================
@@ -191,6 +192,16 @@ app.put('/budget', auth, async (c) => {
     try {
         const userId = c.get('userId');
         const { monthly, yearly, categoryLimits } = await c.req.json();
+        const pairError = budgetPairError(Number(monthly || 0), Number(yearly || 0));
+        if (pairError) return c.json({ error: pairError, code: 'BUDGET_YEARLY_TOO_LOW' }, 400);
+        for (const limit of categoryLimits || []) {
+            const limitError = categoryLimitPairError({
+                name: limit?.name,
+                monthly: Number(limit?.monthly || 0),
+                yearly: Number(limit?.yearly || 0),
+            });
+            if (limitError) return c.json({ error: limitError, code: 'BUDGET_YEARLY_TOO_LOW' }, 400);
+        }
         const id = crypto.randomUUID();
         const limitsJson = JSON.stringify(categoryLimits || []);
 

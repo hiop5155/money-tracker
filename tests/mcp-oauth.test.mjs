@@ -534,8 +534,60 @@ describe('MCP full bookkeeping tools', () => {
 
         const invalid = await callTool('set_budget', { monthly: -1 });
         assert.equal(invalid.isError, true);
+
+        // Yearly must cover monthly * 12 (30000 * 12 = 360000 already set).
+        const tooLow = await callTool('set_budget', { yearly: 200000 });
+        assert.equal(tooLow.isError, true);
+        assert.match(tooLow.content[0].text, /at least monthly budget \* 12 \(30000 \* 12 = 360000\)/);
+        // Partial monthly raise validated against the resulting pair.
+        const partialTooLow = await callTool('set_budget', { monthly: 40000 });
+        assert.equal(partialTooLow.isError, true);
+        // Exactly monthly * 12 is accepted.
+        const exact = await callTool('set_budget', { monthly: 25000, yearly: 300000 });
+        assert.equal(exact.isError, false);
+        // Per-category limits follow the same rule when both are set.
+        const badLimit = await callTool('set_budget', {
+            categoryLimits: [{ name: 'drinks', monthly: 1000, yearly: 10000 }],
+        });
+        assert.equal(badLimit.isError, true);
+        assert.match(badLimit.content[0].text, /categoryLimits "drinks"/);
+        const goodLimit = await callTool('set_budget', {
+            categoryLimits: [{ name: 'drinks', monthly: 1000, yearly: 12000 }],
+        });
+        assert.equal(goodLimit.isError, false);
         const empty = await callTool('set_budget', {});
         assert.equal(empty.isError, true);
+    });
+
+    test('REST PUT /api/budget enforces yearly >= monthly * 12', async () => {
+        const jwt = await loginJwt();
+        const putBudget = async (body) => {
+            const req = new Request('https://money-tracker.xyz/api/budget', {
+                method: 'PUT',
+                headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            const res = await apiOnRequest({
+                request: req,
+                env: { DB: db, JWT_SECRET: TEST_JWT_SECRET },
+                params: {},
+                waitUntil: () => {},
+                next: () => new Response('Not Found', { status: 404 }),
+                data: {},
+            });
+            return { res, json: await res.json().catch(() => null) };
+        };
+        const tooLow = await putBudget({ monthly: 25000, yearly: 200000, categoryLimits: [] });
+        assert.equal(tooLow.res.status, 400);
+        assert.equal(tooLow.json.code, 'BUDGET_YEARLY_TOO_LOW');
+        assert.match(tooLow.json.error, /300000/);
+        const badLimit = await putBudget({
+            monthly: 25000, yearly: 300000,
+            categoryLimits: [{ name: 'drinks', monthly: 1000, yearly: 10000 }],
+        });
+        assert.equal(badLimit.res.status, 400);
+        const exact = await putBudget({ monthly: 25000, yearly: 300000, categoryLimits: [] });
+        assert.equal(exact.res.status, 200);
     });
 
     test('recurring lifecycle generates, regenerates future, and keeps history on update and delete', async () => {
@@ -605,17 +657,20 @@ describe('MCP full bookkeeping tools', () => {
         // Budget step must ask monthly, yearly, and per-category (skippable,
         // but asked) so defaults are never left in place silently.
         assert.match(status.structuredContent.suggestedNextSteps[1], /Step 2\/5 budget/);
-        assert.match(status.structuredContent.suggestedNextSteps[1], /yearly: 0/);
+        assert.match(status.structuredContent.suggestedNextSteps[1], /yearly/);
         assert.match(status.structuredContent.suggestedNextSteps[1], /Per-category/);
-        assert.match(status.structuredContent.suggestedNextSteps[1], /monthly \(or yearly/);
         assert.match(status.structuredContent.suggestedNextSteps[1], /each must be asked/);
-        // Recurring step must ask the setting period and income type; endDate is required.
+        // Recurring step must ask the setting period; endDate is required.
         assert.match(status.structuredContent.suggestedNextSteps[2], /Step 3\/5 recurring/);
-        assert.match(status.structuredContent.suggestedNextSteps[2], /type: "income"/);
         assert.match(status.structuredContent.suggestedNextSteps[2], /setting period/);
         assert.match(status.structuredContent.suggestedNextSteps[2], /endDate is required/);
         assert.match(status.structuredContent.suggestedNextSteps[2], /never silently default/);
+        assert.match(status.structuredContent.suggestedNextSteps[1], /at least monthly \* 12/);
         assert.match(status.structuredContent.suggestedNextSteps[4], /complete_setup/);
+        // Closing step must give usage examples after complete_setup.
+        assert.match(status.structuredContent.suggestedNextSteps[4], /usage examples/);
+        assert.match(status.structuredContent.suggestedNextSteps[4], /lunch 120/);
+        assert.match(status.structuredContent.suggestedNextSteps[4], /budget is left/);
 
         const done = await callTool('complete_setup');
         assert.equal(done.isError, false);
