@@ -7,11 +7,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { sign } from 'hono/jwt';
 import { onRequest as mcpOnRequest } from '../functions/mcp.js';
 import { onRequest as oauthOnRequest } from '../functions/oauth/[[route]].js';
+import { onRequest as apiOnRequest } from '../functions/api/[[route]].js';
 import { sha256Hex, __resetApiTokensSchemaFlagForTests } from '../cf-api/middleware/auth.js';
 import { __resetOAuthSchemaFlagForTests } from '../cf-api/oauth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const schemaSql = fs.readFileSync(path.resolve(__dirname, '../change_cloudFlare_plan/schema.sql'), 'utf8');
+const schemaSql = fs.readFileSync(path.resolve(__dirname, '../migrations/0001_initial_schema.sql'), 'utf8');
 
 const TEST_JWT_SECRET = 'test-secret-for-mcp-oauth-tests';
 const USER_ID = 'user-1';
@@ -406,5 +407,69 @@ describe('OAuth 2.1 flow', () => {
             },
         });
         assert.equal(decision.res.status, 401);
+    });
+
+    test('consent page includes clickjacking and referrer protection headers', async () => {
+        const reg = await callOAuth('/oauth/register', {
+            method: 'POST',
+            body: { client_name: 'HeaderCheck', redirect_uris: ['https://claude.ai/cb'] },
+        });
+        const { challenge } = await pkcePair();
+        const qs = new URLSearchParams({
+            response_type: 'code',
+            client_id: reg.json.client_id,
+            redirect_uri: 'https://claude.ai/cb',
+            code_challenge: challenge,
+            code_challenge_method: 'S256',
+            scope: 'ledger:read',
+            resource: 'https://money-tracker.xyz/mcp',
+        });
+        const page = await callOAuth(`/oauth/authorize?${qs.toString()}`);
+        assert.equal(page.res.status, 200);
+        assert.equal(page.res.headers.get('x-frame-options'), 'DENY');
+        assert.equal(page.res.headers.get('content-security-policy'), "frame-ancestors 'none'");
+        assert.equal(page.res.headers.get('referrer-policy'), 'no-referrer');
+        assert.equal(page.res.headers.get('cache-control'), 'no-store');
+    });
+
+    test('PAT management endpoints preserve OAuth grants, while account deletion removes them', async () => {
+        const flow = await authorizeClient();
+        const tokenRes = await exchangeCode(flow);
+        const accessToken = tokenRes.json.access_token;
+
+        const jwt = await loginJwt();
+        const callApi = async (pathname, { method = 'GET', body } = {}) => {
+            const headers = new Headers({ Authorization: `Bearer ${jwt}` });
+            if (body !== undefined) headers.set('Content-Type', 'application/json');
+            const req = new Request(`https://money-tracker.xyz${pathname}`, {
+                method,
+                headers,
+                body: body !== undefined ? JSON.stringify(body) : undefined,
+            });
+            const res = await apiOnRequest({
+                request: req,
+                env: { DB: db, JWT_SECRET: TEST_JWT_SECRET },
+                params: {},
+                waitUntil: () => {},
+                next: () => new Response('Not Found', { status: 404 }),
+                data: {},
+            });
+            return { res, json: await res.json().catch(() => null) };
+        };
+
+        // List, create, and revoke a PAT — none of these should wipe OAuth grants/tokens.
+        assert.equal((await callApi('/api/api-tokens')).res.status, 200);
+        const created = await callApi('/api/api-tokens', { method: 'POST', body: { name: 'Temp' } });
+        assert.equal(created.res.status, 201);
+        assert.equal((await callApi(`/api/api-tokens/${created.json.id}`, { method: 'DELETE' })).res.status, 200);
+
+        // Existing OAuth access token must still work on /mcp.
+        const stillWorks = await callMcp(rpc('ping', {}), { token: accessToken });
+        assert.equal(stillWorks.res.status, 200);
+
+        // Account deletion must wipe OAuth grants and tokens.
+        assert.equal((await callApi('/api/auth/delete', { method: 'DELETE' })).res.status, 200);
+        const afterDelete = await callMcp(rpc('ping', {}), { token: accessToken });
+        assert.equal(afterDelete.res.status, 401);
     });
 });

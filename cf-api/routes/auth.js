@@ -96,7 +96,6 @@ app.post('/api-tokens', jwtAuth, async (c) => {
         const userId = c.get('userId');
         const db = c.env.DB;
         await ensureApiTokensSchema(db);
-        await deleteOAuthDataForUser(db, userId);
 
         const body = await c.req.json().catch(() => ({}));
         const name = String(body.name || 'API Token').trim().slice(0, 100) || 'API Token';
@@ -136,7 +135,6 @@ app.get('/api-tokens', jwtAuth, async (c) => {
         const userId = c.get('userId');
         const db = c.env.DB;
         await ensureApiTokensSchema(db);
-        await deleteOAuthDataForUser(db, userId);
 
         const { results } = await db.prepare(
             'SELECT id, name, prefix, created_at, last_used_at, revoked_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC'
@@ -153,7 +151,6 @@ app.delete('/api-tokens/:id', jwtAuth, async (c) => {
         const userId = c.get('userId');
         const db = c.env.DB;
         await ensureApiTokensSchema(db);
-        await deleteOAuthDataForUser(db, userId);
 
         const result = await db.prepare(
             'UPDATE api_tokens SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND revoked_at IS NULL'

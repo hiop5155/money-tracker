@@ -358,7 +358,13 @@ export async function handleAuthorize(request, env) {
     }
     return new Response(consentPageHtml(result, env), {
         status: 200,
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+        headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Frame-Options': 'DENY',
+            'Content-Security-Policy': "frame-ancestors 'none'",
+            'Referrer-Policy': 'no-referrer',
+        },
     });
 }
 
