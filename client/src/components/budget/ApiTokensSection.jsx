@@ -36,6 +36,10 @@ const ApiTokensSection = ({ isDark, authToken }) => {
     );
 
     const loadTokens = useCallback(async () => {
+        if (!authToken) {
+            setLoading(false);
+            return;
+        }
         try {
             const data = await request('/api-tokens');
             setTokens(data.tokens || []);
@@ -45,7 +49,7 @@ const ApiTokensSection = ({ isDark, authToken }) => {
         } finally {
             setLoading(false);
         }
-    }, [request]);
+    }, [authToken, request]);
 
     useEffect(() => {
         loadTokens();
@@ -75,9 +79,25 @@ const ApiTokensSection = ({ isDark, authToken }) => {
         try {
             await navigator.clipboard.writeText(createdToken);
             setCopied(true);
+            return;
         } catch {
-            setCopied(false);
+            // Clipboard API unavailable or denied; fall back to a temp textarea.
         }
+        const textarea = document.createElement('textarea');
+        textarea.value = createdToken;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        let copiedOk = false;
+        try {
+            copiedOk = document.execCommand('copy');
+        } catch {
+            copiedOk = false;
+        }
+        document.body.removeChild(textarea);
+        setCopied(copiedOk);
+        if (!copiedOk) setError(t('settings.apiTokenCopyFailed'));
     };
 
     const handleRevoke = async (id) => {

@@ -158,6 +158,7 @@ export default {
         apiTokenShownOnce: 'Copy and store it now. The full token will not be shown again.',
         apiTokenCopy: 'Copy',
         apiTokenCopied: 'Copied',
+        apiTokenCopyFailed: 'Copy failed. Please select the token and copy it manually.',
         apiTokenDismiss: 'Saved, dismiss',
         apiTokensLoading: 'Loading…',
         apiTokensEmpty: 'No API tokens yet.',

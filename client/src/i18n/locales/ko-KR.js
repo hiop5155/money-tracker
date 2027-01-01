@@ -158,6 +158,7 @@ export default {
         apiTokenShownOnce: '지금 복사해 안전하게 보관하세요. 전체 토큰은 다시 표시되지 않습니다.',
         apiTokenCopy: '복사',
         apiTokenCopied: '복사됨',
+        apiTokenCopyFailed: '복사에 실패했습니다. 토큰을 직접 선택해 복사하세요.',
         apiTokenDismiss: '저장했음',
         apiTokensLoading: '불러오는 중…',
         apiTokensEmpty: '아직 API 토큰이 없습니다.',

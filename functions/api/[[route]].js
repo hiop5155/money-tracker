@@ -21,8 +21,11 @@ const sha256Hex = async (text) => {
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 };
 
-// Ensures the api_tokens table exists (lazy creation, same pattern as ensurePaymentSchema)
+// Ensures the api_tokens table exists (lazy creation, same pattern as ensurePaymentSchema).
+// The module-level flag skips the DDL on later requests in the same isolate.
+let apiTokensSchemaReady = false;
 async function ensureApiTokensSchema(db) {
+    if (apiTokensSchemaReady) return;
     await db.prepare(`
         CREATE TABLE IF NOT EXISTS api_tokens (
             id TEXT PRIMARY KEY,
@@ -36,6 +39,7 @@ async function ensureApiTokensSchema(db) {
         )
     `).run();
     await db.prepare('CREATE INDEX IF NOT EXISTS idx_api_tokens_user_id ON api_tokens(user_id)').run();
+    apiTokensSchemaReady = true;
 }
 
 const verifyJwt = async (c, token) => {
@@ -64,7 +68,7 @@ const makeAuth = ({ allowPat }) => async (c, next) => {
             await ensureApiTokensSchema(db);
             const tokenHash = await sha256Hex(token);
             const row = await db.prepare(
-                'SELECT t.id, t.user_id, t.revoked_at, u.email FROM api_tokens t LEFT JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?'
+                'SELECT t.id, t.user_id, t.revoked_at, u.email FROM api_tokens t INNER JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?'
             ).bind(tokenHash).first();
             if (!row || row.revoked_at) {
                 return c.json({ error: 'Token is invalid or has been revoked', code: 'INVALID_TOKEN' }, 401);
@@ -76,7 +80,7 @@ const makeAuth = ({ allowPat }) => async (c, next) => {
             c.set('userEmail', row.email || null);
             c.set('authType', 'pat');
         } catch (err) {
-            return c.json({ error: 'Token verification failed: ' + err.message, code: 'INVALID_TOKEN' }, 401);
+            return c.json({ error: 'Token verification failed', code: 'TOKEN_VERIFICATION_FAILED' }, 500);
         }
         await next();
         return;

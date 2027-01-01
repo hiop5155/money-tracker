@@ -158,6 +158,7 @@ export default {
         apiTokenShownOnce: '請立即複製並妥善保存，關閉後不會再顯示完整 token。',
         apiTokenCopy: '複製',
         apiTokenCopied: '已複製',
+        apiTokenCopyFailed: '複製失敗，請手動選取 token 複製。',
         apiTokenDismiss: '我已保存，關閉',
         apiTokensLoading: '載入中…',
         apiTokensEmpty: '尚未建立任何 API token。',

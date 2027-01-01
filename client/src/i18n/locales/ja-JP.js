@@ -158,6 +158,7 @@ export default {
         apiTokenShownOnce: '今すぐコピーして安全に保管してください。完全なトークンは再表示されません。',
         apiTokenCopy: 'コピー',
         apiTokenCopied: 'コピー済み',
+        apiTokenCopyFailed: 'コピーに失敗しました。トークンを手動で選択してコピーしてください。',
         apiTokenDismiss: '保存しました',
         apiTokensLoading: '読み込み中…',
         apiTokensEmpty: 'API トークンはまだありません。',
