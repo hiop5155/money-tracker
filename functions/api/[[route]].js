@@ -15,6 +15,7 @@ app.use('*', cors());
 // Fails closed when JWT_SECRET is unset; never uses a hard-coded fallback secret.
 // ==========================================
 const PAT_PREFIX = 'mt_pat_';
+const JWT_EXPIRATION_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
 const sha256Hex = async (text) => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -182,7 +183,8 @@ app.post('/auth/google', async (c) => {
         await ensureUserProStatus(db, c.env, userId, email);
 
         const secret = c.env.JWT_SECRET;
-        const token = await sign({ id: userId, email }, secret, 'HS256');
+        const now = Math.floor(Date.now() / 1000);
+        const token = await sign({ id: userId, email, iat: now, exp: now + JWT_EXPIRATION_SECONDS }, secret, 'HS256');
         return c.json({ token, email, name, avatar, code: 'LOGIN_SUCCESS' });
     } catch (err) {
         return c.json({ error: '登入失敗: ' + err.message, code: 'LOGIN_FAILED' }, 500);
