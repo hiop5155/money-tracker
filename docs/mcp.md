@@ -28,7 +28,8 @@ each user authorizes access to **their own** account only.
 | `update_recurring` | Update a rule; future generated entries are regenerated, history is kept | `ledger:write` |
 | `delete_recurring` | Delete a rule and its future generated entries; history is kept | `ledger:write` |
 | `import_expenses` | Bulk-import up to 500 entries from a structured array (**Pro feature**) | `ledger:write` |
-| `get_setup_status` | Categories, budget, recurring/entry counts, and plan — for first-connect setup | `ledger:read` |
+| `get_setup_status` | Setup flag, categories, budget, recurring/entry counts, and plan — for first-connect setup | `ledger:read` |
+| `complete_setup` | Clear the setup flag after the wizard (or when the user skips it); returns updated status | `ledger:write` |
 
 Amounts are positive numbers; `type` (`expense` / `income`) carries the sign.
 Dates use `YYYY-MM-DD`; defaults use the Asia/Taipei timezone.
@@ -41,14 +42,20 @@ happens in the web app (Settings → membership); MCP never takes payment.
 
 ## First-connect setup wizard
 
-Agents should call `get_setup_status` when connecting for the first time. If
-`needsSetup` is true, walk the user through setup conversationally:
+New accounts start with a stored `needs_setup` flag of 1 (existing accounts
+are 0). Agents should call `get_setup_status` when connecting for the first
+time. If `needsSetup` is true, walk the user through setup conversationally —
+note new accounts already have default categories and a default budget, so
+confirm/adjust rather than assuming they are missing:
 
-1. Ask which categories they use (or offer a default set) → `add_category`
-2. Ask for a monthly budget → `set_budget`
+1. Confirm categories → `add_category` / `delete_category`
+2. Confirm the monthly budget → `set_budget`
 3. Ask about fixed recurring items (rent, subscriptions, salary) →
    `add_recurring`
 4. Invite them to record their first entry with `add_expense`
+5. Call `complete_setup` to clear the flag. If the user declines or skips
+   setup, still call `complete_setup` so the wizard does not run again on the
+   next connect.
 
 The server `instructions` returned by `initialize` describe the same flow, so
 clients pick it up automatically.

@@ -70,6 +70,27 @@ export function __resetApiTokensSchemaFlagForTests() {
     apiTokensSchemaReady = false;
 }
 
+// First-connect setup wizard flag: users.needs_setup is 1 for accounts created
+// after this column exists and 0 for everyone else. The agent runs the wizard
+// when the flag is 1 and clears it via the MCP complete_setup tool. It is a
+// stored flag, never inferred from categories/budget/entry counts (new
+// accounts get default categories and a default budget, so inference would
+// skip the wizard). Existing rows get DEFAULT 0 when the column is added, so
+// current users are not re-wizarded.
+let userSetupSchemaReady = false;
+export async function ensureUserSetupSchema(db) {
+    if (userSetupSchemaReady) return;
+    const { results } = await db.prepare('PRAGMA table_info(users)').all();
+    if (!(results || []).some((col) => col.name === 'needs_setup')) {
+        await db.prepare('ALTER TABLE users ADD COLUMN needs_setup INTEGER NOT NULL DEFAULT 0').run();
+    }
+    userSetupSchemaReady = true;
+}
+
+export function __resetUserSetupSchemaFlagForTests() {
+    userSetupSchemaReady = false;
+}
+
 const makeAuth = ({ allowPat }) => async (c, next) => {
     const authHeader = c.req.header('Authorization');
     if (!authHeader) return c.json({ error: 'Unauthorized', code: 'UNAUTHORIZED' }, 401);
