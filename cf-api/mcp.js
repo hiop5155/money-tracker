@@ -668,10 +668,10 @@ const validateCategoryLimits = (value) => {
 };
 
 const resolveUserPlan = async (db, env, userId) => {
-    const user = await db.prepare('SELECT email, plan_type, plan_expires_at FROM users WHERE id = ?').bind(userId).first();
-    if (!user) return { planType: 'free', isPro: false };
-    const isAdminPro = await ensureUserProStatus(db, env, userId, user.email);
-    if (isAdminPro) return { planType: 'pro_lifetime', isPro: true };
+    const initial = await db.prepare('SELECT email, plan_type, plan_expires_at FROM users WHERE id = ?').bind(userId).first();
+    if (!initial) return { planType: 'free', isPro: false };
+    await ensureUserProStatus(db, env, userId, initial.email);
+    const user = await db.prepare('SELECT plan_type, plan_expires_at FROM users WHERE id = ?').bind(userId).first();
     const isPro = checkUserIsPro(user);
     return { planType: isPro ? user.plan_type || 'free' : 'free', isPro };
 };

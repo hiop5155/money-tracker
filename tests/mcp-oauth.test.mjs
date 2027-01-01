@@ -652,4 +652,60 @@ describe('MCP full bookkeeping tools', () => {
         const row = db.sqlite.prepare("SELECT COUNT(*) AS c FROM recurring_expenses WHERE id = 'rec-other'").get();
         assert.equal(row.c, 1);
     });
+
+    test('rejects null and wrong-type arguments across MCP tools', async () => {
+        const nullNote = await callTool('add_expense', { amount: 100, category: 'lunch', note: null });
+        assert.equal(nullNote.isError, true);
+
+        await callTool('set_budget', { monthly: 25000 });
+        const nullBudget = await callTool('set_budget', { monthly: null });
+        assert.equal(nullBudget.isError, true);
+        const emptyStrBudget = await callTool('set_budget', { monthly: '' });
+        assert.equal(emptyStrBudget.isError, true);
+        const badCatLimit = await callTool('set_budget', { categoryLimits: [{ name: 'lunch', monthly: null }] });
+        assert.equal(badCatLimit.isError, true);
+        // Existing budget must remain intact
+        const budgetAfter = await callTool('get_budget');
+        assert.equal(budgetAfter.structuredContent.monthly, 25000);
+
+        const nullMonth = await callTool('list_expenses', { month: null });
+        assert.equal(nullMonth.isError, true);
+
+        const nullRecNote = await callTool('add_recurring', {
+            title: 'sub', amount: 100, category: 'lunch', frequency: 'monthly',
+            startDate: futureDate(1), endDate: futureDate(2), note: null,
+        });
+        assert.equal(nullRecNote.isError, true);
+
+        // Nested null note in import_expenses is rejected per-row (not stored as "null")
+        db.sqlite.exec(`UPDATE users SET plan_type = 'pro_lifetime' WHERE id = '${USER_ID}'`);
+        const importRes = await callTool('import_expenses', {
+            entries: [{ amount: 50, category: 'lunch', date: '2027-01-06', note: null }],
+        });
+        assert.equal(importRes.isError, false);
+        assert.equal(importRes.structuredContent.imported, 0);
+        assert.equal(importRes.structuredContent.failed, 1);
+    });
+
+    test('PRO_ADMIN_EMAILS grants Pro in get_setup_status and import_expenses, while expired Pro fails closed as free', async () => {
+        // Expired pro_monthly must report isPro: false, planType: 'free', and reject import_expenses
+        db.sqlite.exec(`UPDATE users SET plan_type = 'pro_monthly', plan_expires_at = '2020-01-01T00:00:00.000Z' WHERE id = '${USER_ID}'`);
+        const expiredStatus = await callTool('get_setup_status');
+        assert.deepEqual(expiredStatus.structuredContent.plan, { planType: 'free', isPro: false });
+        const expiredImport = await callTool('import_expenses', {
+            entries: [{ amount: 50, category: 'lunch', date: '2027-01-06' }],
+        });
+        assert.equal(expiredImport.isError, true);
+        assert.match(expiredImport.content[0].text, /UPGRADE_REQUIRED/);
+
+        // PRO_ADMIN_EMAILS elevates user to pro_lifetime automatically
+        env.PRO_ADMIN_EMAILS = 'user1@example.com';
+        const adminStatus = await callTool('get_setup_status');
+        assert.deepEqual(adminStatus.structuredContent.plan, { planType: 'pro_lifetime', isPro: true });
+        const adminImport = await callTool('import_expenses', {
+            entries: [{ amount: 50, category: 'admin-cat', date: '2027-01-06' }],
+        });
+        assert.equal(adminImport.isError, false);
+        assert.equal(adminImport.structuredContent.imported, 1);
+    });
 });
