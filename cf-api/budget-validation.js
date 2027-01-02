@@ -3,7 +3,7 @@
 // (yearly >= monthly * 12). Zero means "no limit set" for that period and is
 // exempt, matching the web UI convention.
 export function budgetPairError(monthly, yearly, label = 'budget') {
-    if (typeof monthly !== 'number' || typeof yearly !== 'number') return null;
+    if (!Number.isFinite(monthly) || !Number.isFinite(yearly)) return null;
     if (monthly <= 0 || yearly <= 0) return null;
     const minimum = monthly * 12;
     if (yearly >= minimum) return null;

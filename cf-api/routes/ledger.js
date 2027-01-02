@@ -192,6 +192,9 @@ app.put('/budget', auth, async (c) => {
     try {
         const userId = c.get('userId');
         const { monthly, yearly, categoryLimits } = await c.req.json();
+        if (categoryLimits !== undefined && !Array.isArray(categoryLimits)) {
+            return c.json({ error: 'categoryLimits must be an array', code: 'INVALID_CATEGORY_LIMITS' }, 400);
+        }
         const pairError = budgetPairError(Number(monthly || 0), Number(yearly || 0));
         if (pairError) return c.json({ error: pairError, code: 'BUDGET_YEARLY_TOO_LOW' }, 400);
         for (const limit of categoryLimits || []) {
