@@ -99,14 +99,19 @@ only, history kept — same as the web UI), `import_expenses`, `get_setup_status
 `get_setup_status` and looks only at the stored `needsSetup` flag (new
 accounts start with it set; it is never inferred from categories or
 budget). If it is `true`, the Muse walks the user through choosing
-categories → budgets (monthly, yearly — stating the current default so
-the user can keep, change, or skip it — and a per-category monthly limit
-asked category by category; the user may decline any of them, but each
-must be asked) → adding recurring expenses (each with a user-confirmed
+categories → budgets (monthly, yearly, and per-category limits asked
+category by category; the user may decline any of them, but each must be
+asked — with a hard floor: the yearly budget must be at least the monthly
+budget × 12, and likewise per category, so when asking for a yearly
+amount the Muse states that minimum and suggests monthly × 12 as the
+default, and never stores or silently adjusts a below-floor pair) →
+adding recurring expenses (each with a user-confirmed
 period: start and end date, never silently defaulted) → logging a first
 entry, all in conversation, then calls `complete_setup`
 to clear the flag — also when the user skips or declines, so they are
-not asked again on every connect. The wizard spec ships in `getSetup`
+not asked again on every connect — and closes by giving usage examples
+(log by voice/text, "how much did I spend this month?", "how much budget
+is left?", edit/delete an entry, add a recurring expense). The wizard spec ships in `getSetup`
 (`firstConnectWizard`), so a receiving Muse knows to run it without
 the user asking.
 
