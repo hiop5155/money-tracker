@@ -707,12 +707,15 @@ export async function handleRevoke(request, env) {
 // Access-token verification for /mcp and grant management for settings UI
 // ---------------------------------------------------------------------------
 
-// Returns { userId, scopes } or null. Never throws on invalid tokens.
+// Returns { userId, scopes, clientName } or null. Never throws on invalid tokens.
 export async function verifyOAuthAccessToken(db, token) {
     await ensureOAuthSchema(db);
     const row = await db.prepare(
-        `SELECT t.user_id, t.scopes, t.expires_at, t.revoked_at, t.grant_id, g.revoked_at AS grant_revoked_at
-         FROM oauth_tokens t INNER JOIN oauth_grants g ON g.id = t.grant_id
+        `SELECT t.user_id, t.scopes, t.expires_at, t.revoked_at, t.grant_id, g.revoked_at AS grant_revoked_at,
+                c.client_name
+         FROM oauth_tokens t
+         INNER JOIN oauth_grants g ON g.id = t.grant_id
+         LEFT JOIN oauth_clients c ON c.id = g.client_id
          WHERE t.token_hash = ? AND t.kind = 'access'`
     )
         .bind(await sha256Hex(token))
@@ -722,7 +725,11 @@ export async function verifyOAuthAccessToken(db, token) {
     try {
         await db.prepare('UPDATE oauth_grants SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?').bind(row.grant_id).run();
     } catch {}
-    return { userId: row.user_id, scopes: row.scopes.split(/\s+/).filter(Boolean) };
+    return {
+        userId: row.user_id,
+        scopes: row.scopes.split(/\s+/).filter(Boolean),
+        clientName: row.client_name || 'OAuth Client',
+    };
 }
 
 export async function listGrants(db, userId) {
