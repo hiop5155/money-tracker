@@ -55,13 +55,13 @@ export async function verifyPatToken(db, token) {
     await ensureApiTokensSchema(db);
     const tokenHash = await sha256Hex(token);
     const row = await db.prepare(
-        'SELECT t.id, t.user_id, t.revoked_at, u.email FROM api_tokens t INNER JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?'
+        'SELECT t.id, t.user_id, t.name, t.revoked_at, u.email FROM api_tokens t INNER JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?'
     ).bind(tokenHash).first();
     if (!row || row.revoked_at) return null;
     try {
         await db.prepare('UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?').bind(row.id).run();
     } catch {}
-    return { userId: row.user_id, email: row.email || null };
+    return { userId: row.user_id, email: row.email || null, tokenId: row.id, tokenName: row.name || '' };
 }
 
 // Test hook: module-level schema flags are per-isolate in production; tests
@@ -138,16 +138,19 @@ export const jwtAuth = makeAuth({ allowPat: false });
 // 說明：絕不於程式碼中寫死任何特定用戶 Email，避免抓包洩漏。
 // 僅從 Cloudflare 環境變數 PRO_ADMIN_EMAILS 同步資料庫記錄為合法付費會員。
 // ==========================================
-export const ensureUserProStatus = async (db, env, userId, email) => {
-    if (!db || !userId) return;
+export const isAdminEmail = (env, email) => {
     const adminEmails = (env?.PRO_ADMIN_EMAILS || '')
         .split(',')
         .map((e) => e.trim().toLowerCase())
         .filter(Boolean);
-    if (!adminEmails.length) return;
-
+    if (!adminEmails.length) return false;
     const userEmail = (email || '').toLowerCase().trim();
-    if (userEmail && adminEmails.includes(userEmail)) {
+    return Boolean(userEmail && adminEmails.includes(userEmail));
+};
+
+export const ensureUserProStatus = async (db, env, userId, email) => {
+    if (!db || !userId) return;
+    if (isAdminEmail(env, email)) {
         try {
             await db.prepare(
                 'UPDATE users SET plan_type = "pro_lifetime", plan_expires_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND (plan_type IS NULL OR plan_type != "pro_lifetime")'

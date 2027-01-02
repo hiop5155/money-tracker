@@ -23,6 +23,7 @@ import {
     SCOPE_WRITE,
     verifyOAuthAccessToken,
 } from './oauth.js';
+import { recordMcpInitialize, recordMcpRpc } from './mcp-analytics.js';
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const SERVER_INFO = { name: 'money-tracker', title: 'Money Tracker', version: '1.0.0' };
@@ -1032,7 +1033,7 @@ const unauthorized = (description = 'Authentication required') =>
         }
     );
 
-// Returns { userId, scopes, authType } or null.
+// Returns { userId, scopes, authType, credentialId, fallbackClientName } or null.
 async function authenticate(request, env) {
     const header = request.headers.get('Authorization') || '';
     const token = header.replace(/^Bearer\s+/i, '').trim();
@@ -1040,12 +1041,24 @@ async function authenticate(request, env) {
     if (token.startsWith(PAT_PREFIX)) {
         const verified = await verifyPatToken(env.DB, token);
         if (!verified) return null;
-        return { userId: verified.userId, scopes: [SCOPE_READ, SCOPE_WRITE], authType: 'pat' };
+        return {
+            userId: verified.userId,
+            scopes: [SCOPE_READ, SCOPE_WRITE],
+            authType: 'pat',
+            credentialId: verified.tokenId,
+            fallbackClientName: verified.tokenName || 'PAT Client',
+        };
     }
     if (token.startsWith(ACCESS_TOKEN_PREFIX)) {
         const verified = await verifyOAuthAccessToken(env.DB, token);
         if (!verified) return null;
-        return { userId: verified.userId, scopes: verified.scopes, authType: 'oauth' };
+        return {
+            userId: verified.userId,
+            scopes: verified.scopes,
+            authType: 'oauth',
+            credentialId: verified.grantId,
+            fallbackClientName: verified.clientName || 'OAuth Client',
+        };
     }
     return null;
 }
@@ -1113,7 +1126,15 @@ async function handleToolsCall(env, auth, params) {
     }
 }
 
-export async function handleMcpRequest(request, env) {
+const scheduleAnalytics = (ctx, promise) => {
+    if (typeof ctx?.waitUntil === 'function') {
+        ctx.waitUntil(promise);
+    } else {
+        promise.catch(() => {});
+    }
+};
+
+export async function handleMcpRequest(request, env, ctx = {}) {
     if (request.method === 'GET') {
         return new Response(
             JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Method Not Allowed: this MCP server is stateless and does not offer an SSE stream' } }),
@@ -1147,6 +1168,7 @@ export async function handleMcpRequest(request, env) {
 
     const { id, method, params } = message;
     const isNotification = id === undefined || id === null;
+    const startedAt = Date.now();
 
     switch (method) {
         case 'initialize': {
@@ -1154,6 +1176,33 @@ export async function handleMcpRequest(request, env) {
             const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requested)
                 ? requested
                 : SUPPORTED_PROTOCOL_VERSIONS[0];
+            const clientName = typeof params?.clientInfo?.name === 'string' ? params.clientInfo.name : '';
+            const clientVersion = typeof params?.clientInfo?.version === 'string' ? params.clientInfo.version : '';
+            const userAgent = request.headers.get('User-Agent') || '';
+            scheduleAnalytics(
+                ctx,
+                (async () => {
+                    await recordMcpInitialize(env.DB, {
+                        userId: auth.userId,
+                        authType: auth.authType,
+                        credentialId: auth.credentialId,
+                        clientName,
+                        clientVersion,
+                        protocolVersion,
+                        userAgent,
+                    });
+                    await recordMcpRpc(env.DB, {
+                        userId: auth.userId,
+                        authType: auth.authType,
+                        credentialId: auth.credentialId,
+                        fallbackClientName: auth.fallbackClientName,
+                        explicitClientName: clientName,
+                        method: 'initialize',
+                        ok: true,
+                        durationMs: Date.now() - startedAt,
+                    });
+                })()
+            );
             return rpcResult(id, {
                 protocolVersion,
                 capabilities: { tools: { listChanged: false } },
@@ -1166,14 +1215,55 @@ export async function handleMcpRequest(request, env) {
         case 'notifications/cancelled':
             return new Response(null, { status: 202 });
         case 'ping':
+            scheduleAnalytics(
+                ctx,
+                recordMcpRpc(env.DB, {
+                    userId: auth.userId,
+                    authType: auth.authType,
+                    credentialId: auth.credentialId,
+                    fallbackClientName: auth.fallbackClientName,
+                    method: 'ping',
+                    ok: true,
+                    durationMs: Date.now() - startedAt,
+                })
+            );
             return rpcResult(id, {});
         case 'tools/list':
+            scheduleAnalytics(
+                ctx,
+                recordMcpRpc(env.DB, {
+                    userId: auth.userId,
+                    authType: auth.authType,
+                    credentialId: auth.credentialId,
+                    fallbackClientName: auth.fallbackClientName,
+                    method: 'tools/list',
+                    ok: true,
+                    durationMs: Date.now() - startedAt,
+                })
+            );
             return rpcResult(id, { tools: TOOLS.map(publicTool) });
         case 'tools/call': {
             if (!params || typeof params.name !== 'string') {
                 return rpcError(id, -32602, 'Invalid params: tools/call requires a tool name');
             }
-            return rpcResult(id, await handleToolsCall(env, auth, params));
+            const result = await handleToolsCall(env, auth, params);
+            const firstText = result?.content?.[0]?.text || '';
+            const upgradeBlocked = Boolean(result?.isError && /UPGRADE_REQUIRED/.test(firstText));
+            scheduleAnalytics(
+                ctx,
+                recordMcpRpc(env.DB, {
+                    userId: auth.userId,
+                    authType: auth.authType,
+                    credentialId: auth.credentialId,
+                    fallbackClientName: auth.fallbackClientName,
+                    method: 'tools/call',
+                    toolName: params.name,
+                    ok: !result?.isError,
+                    upgradeBlocked,
+                    durationMs: Date.now() - startedAt,
+                })
+            );
+            return rpcResult(id, result);
         }
         default:
             if (isNotification) return new Response(null, { status: 202 });

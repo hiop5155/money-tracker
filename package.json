@@ -5,7 +5,7 @@
         "build": "npm install --prefix client --include=dev && npm run build --prefix client",
         "clean": "rm -rf client/dist",
         "format": "prettier --write .",
-        "test:functions": "node --test tests/functions-api.test.mjs tests/mcp-oauth.test.mjs"
+        "test:functions": "node --test tests/functions-api.test.mjs tests/mcp-oauth.test.mjs tests/mcp-analytics.test.mjs"
     },
     "devDependencies": {
         "prettier": "^3.4.2"
