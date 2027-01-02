@@ -5,6 +5,7 @@
         "build": "npm install --prefix client --include=dev && npm run build --prefix client",
         "clean": "rm -rf client/dist",
         "format": "prettier --write .",
+        "stats:mcp": "node scripts/mcp-stats.mjs",
         "test:functions": "node --test tests/functions-api.test.mjs tests/mcp-oauth.test.mjs tests/mcp-analytics.test.mjs"
     },
     "devDependencies": {

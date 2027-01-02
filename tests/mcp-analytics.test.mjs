@@ -14,7 +14,7 @@ import {
     __resetUserSetupSchemaFlagForTests,
 } from '../cf-api/middleware/auth.js';
 import { __resetOAuthSchemaFlagForTests, ensureOAuthSchema } from '../cf-api/oauth.js';
-import { __resetMcpAnalyticsSchemaFlagForTests } from '../cf-api/mcp-analytics.js';
+import { getMcpStats, __resetMcpAnalyticsSchemaFlagForTests } from '../cf-api/mcp-analytics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const baseSchemaSql = fs.readFileSync(path.resolve(__dirname, '../migrations/0001_initial_schema.sql'), 'utf8');
@@ -218,77 +218,56 @@ describe('MCP / AI usage analytics', () => {
             { token: OAUTH_TOKEN_ADMIN }
         );
 
-        // Query admin stats endpoint
-        const adminJwt = await issueJwt(ADMIN_ID, ADMIN_EMAIL);
-        const { res, json } = await callApi('/api/admin/mcp-stats?days=30', { token: adminJwt });
-        assert.equal(res.status, 200);
-        assert.equal(json.code, 'MCP_STATS_OK');
-        assert.equal(json.range.days, 30);
+        // Query aggregated stats directly from D1 (no HTTP endpoint exposed to clients)
+        const stats = await getMcpStats(db, { days: 30 });
+        assert.equal(stats.range.days, 30);
 
         // Overview checks: 5 total calls (initialize + 4 tools/call), 3 ok, 2 err, 1 upgradeBlocked, 2 unique users
-        assert.equal(json.overview.totalCalls, 5);
-        assert.equal(json.overview.okCalls, 3);
-        assert.equal(json.overview.errCalls, 2);
-        assert.equal(json.overview.upgradeBlocked, 1);
-        assert.equal(json.overview.uniqueUsers, 2);
-        assert.equal(json.overview.dauToday, 2);
-        assert.equal(json.overview.activePats, 1);
-        assert.equal(json.overview.activeOAuthGrants, 1);
+        assert.equal(stats.overview.totalCalls, 5);
+        assert.equal(stats.overview.okCalls, 3);
+        assert.equal(stats.overview.errCalls, 2);
+        assert.equal(stats.overview.upgradeBlocked, 1);
+        assert.equal(stats.overview.uniqueUsers, 2);
+        assert.equal(stats.overview.dauToday, 2);
+        assert.equal(stats.overview.activePats, 1);
+        assert.equal(stats.overview.activeOAuthGrants, 1);
 
         // By tool breakdown
-        const addExpTool = json.byTool.find((t) => t.toolName === 'add_expense');
+        const addExpTool = stats.byTool.find((t) => t.toolName === 'add_expense');
         assert.equal(addExpTool.totalCalls, 2);
         assert.equal(addExpTool.okCalls, 1);
         assert.equal(addExpTool.errCalls, 1);
 
-        const importTool = json.byTool.find((t) => t.toolName === 'import_expenses');
+        const importTool = stats.byTool.find((t) => t.toolName === 'import_expenses');
         assert.equal(importTool.totalCalls, 1);
         assert.equal(importTool.upgradeBlocked, 1);
 
         // By client breakdown (PAT inherited "Meta Muse"; OAuth fell back to "Claude Desktop")
-        const museClient = json.byClient.find((c) => c.clientName === 'Meta Muse');
+        const museClient = stats.byClient.find((c) => c.clientName === 'Meta Muse');
         assert.equal(museClient.authType, 'pat');
         assert.equal(museClient.totalCalls, 4);
         assert.equal(museClient.uniqueUsers, 1);
 
-        const claudeClient = json.byClient.find((c) => c.clientName === 'Claude Desktop');
+        const claudeClient = stats.byClient.find((c) => c.clientName === 'Claude Desktop');
         assert.equal(claudeClient.authType, 'oauth');
         assert.equal(claudeClient.totalCalls, 1);
         assert.equal(claudeClient.uniqueUsers, 1);
 
         // Auth type breakdown
-        assert.deepEqual(json.byAuthType.pat, { calls: 4, uniqueUsers: 1 });
-        assert.deepEqual(json.byAuthType.oauth, { calls: 1, uniqueUsers: 1 });
+        assert.deepEqual(stats.byAuthType.pat, { calls: 4, uniqueUsers: 1 });
+        assert.deepEqual(stats.byAuthType.oauth, { calls: 1, uniqueUsers: 1 });
 
         // Client versions recorded from initialize
-        assert.equal(json.clientVersions.length, 1);
-        assert.equal(json.clientVersions[0].clientName, 'Meta Muse');
-        assert.equal(json.clientVersions[0].clientVersion, '2.1.0');
+        assert.equal(stats.clientVersions.length, 1);
+        assert.equal(stats.clientVersions[0].clientName, 'Meta Muse');
+        assert.equal(stats.clientVersions[0].clientVersion, '2.1.0');
     });
 
-    test('/api/admin/mcp-stats enforces jwtAuth and PRO_ADMIN_EMAILS (fails closed)', async () => {
-        // Unauthenticated -> 401
-        assert.equal((await callApi('/api/admin/mcp-stats')).res.status, 401);
-
-        // PAT -> 403 PAT_NOT_ALLOWED
-        const patRes = await callApi('/api/admin/mcp-stats', { token: PAT_USER });
-        assert.equal(patRes.res.status, 403);
-        assert.equal(patRes.json.code, 'PAT_NOT_ALLOWED');
-
-        // Non-admin login JWT -> 403 ADMIN_ONLY
-        const userJwt = await issueJwt(USER_ID, USER_EMAIL);
-        const nonAdminRes = await callApi('/api/admin/mcp-stats', { token: userJwt });
-        assert.equal(nonAdminRes.res.status, 403);
-        assert.equal(nonAdminRes.json.code, 'ADMIN_ONLY');
-
-        // Unset PRO_ADMIN_EMAILS -> fails closed with 403 even for admin email
+    test('analytics are not exposed via any client-accessible HTTP endpoint', async () => {
         const adminJwt = await issueJwt(ADMIN_ID, ADMIN_EMAIL);
-        const unsetAdminRes = await callApi('/api/admin/mcp-stats', {
-            token: adminJwt,
-            envOverrides: { PRO_ADMIN_EMAILS: '' },
-        });
-        assert.equal(unsetAdminRes.res.status, 403);
-        assert.equal(unsetAdminRes.json.code, 'ADMIN_ONLY');
+        assert.equal((await callApi('/api/admin/mcp-stats')).res.status, 404);
+        assert.equal((await callApi('/api/admin/mcp-stats', { token: PAT_USER })).res.status, 404);
+        assert.equal((await callApi('/api/admin/mcp-stats', { token: adminJwt })).res.status, 404);
     });
 
     test('account deletion removes user-linked analytics rows while keeping anonymized daily counts', async () => {
