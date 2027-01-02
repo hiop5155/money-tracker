@@ -82,9 +82,9 @@ const SETUP: Setup = {
   audience:
     "這份規格是給 Muse（或任何 agent）執行的 setup，不是給 user 讀的技術文件。收到分享的 Space 後，讀這份規格就能幫自己的 user 完成連接；user 不需要理解 MCP、PAT 或 OAuth 細節。",
   summaryForUser:
-    "連好之後，你只要跟我說「記一筆午餐 120」，我就會幫你記進 money-tracker；想查帳也直接問我，不用開 App、不用填表單。你的 token 只存在你自己的安全憑證儲存空間，隨時可以撤銷。",
+    "連好之後，你只要跟我說「記一筆午餐 120」，我就會幫你記進 Muse記帳；想查帳也直接問我，不用開 App、不用填表單。你的 token 只存在你自己的安全憑證儲存空間，隨時可以撤銷。",
   copyCommandForUser:
-    "幫我連 money-tracker MCP，照記帳空間 getSetup 的規格設定，token 存我自己的憑證空間。",
+    "幫我連 Muse記帳，照記帳空間 getSetup 的規格設定，token 存我自己的憑證空間。",
   deploymentNote:
     "MCP endpoint 已上線並實測通過（17 個 tools：記帳、分類、預算、固定收支、批次匯入、setup 狀態與 complete_setup 全覆蓋；OAuth discovery、未授權請求回 401、initialize、tools/list、get_month_summary、get_setup_status 皆正常，wizard flag 已 E2E 實測通過），可直接照本規格連接。連接後仍須依 verificationSteps 驗證（tools/list 回傳 17 個 tools、get_setup_status 讀到 user 自己的帳本狀態）才可宣稱連通，並只依 get_setup_status 的 needsSetup flag 判斷是否需要第一次設定引導（見 firstConnectWizard）；若回 401，多半是 PAT 無效／已撤銷，依 verificationSteps 處理，不要改走把 PAT 貼進聊天或 Space 的捷徑。",
   mcp: {

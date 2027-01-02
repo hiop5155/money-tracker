@@ -1,8 +1,8 @@
-# money-tracker Muse Space
+# Muse記帳 (Muse Ledger) Space
 
-Source code of the **money-tracker 記帳** Space for [Muse](https://muse.ai).
-It is the shareable companion to [money-tracker](https://money-tracker.xyz): share
-this Space with someone and their own Muse can connect them to money-tracker, so
+Source code of the **Muse記帳** Space for [Muse](https://muse.ai).
+It is the shareable companion to [Muse Ledger](https://money-tracker.xyz): share
+this Space with someone and their own Muse can connect them to Muse Ledger, so
 they can keep their books just by talking — "記一筆午餐 120" ("log a lunch, 120") —
 with no app to open and no form to fill in.
 
@@ -40,7 +40,7 @@ stays a single Chinese version, since its audience is agents, not users.
   progress segments, pause/play, prev/next, and swipe; reduced-motion shows
   the finished conversation with no autoplay), and a one-tap copy of the
   command to paste to their own Muse
-  ("幫我連 money-tracker 記帳，照這個空間的規格設定就好。").
+  ("幫我連 Muse記帳，照這個空間的規格設定就好。").
 - **範例 (Examples)** — rendered mockups, not plain text: a phone-style chat
   with bubbles and record cards, a monthly summary card with income /
   expenses / balance and per-category bars, rendered charts (a category-share
@@ -138,7 +138,7 @@ Full connection docs, including per-client examples, live in
 
 Share the Space from Muse like any other Space. The recipient lands on the
 Home page, taps the copy button, and pastes the command
-("幫我連 money-tracker 記帳，照這個空間的規格設定就好。") to their own
+("幫我連 Muse記帳，照這個空間的規格設定就好。") to their own
 Muse — that Muse reads `getSetup`, walks them through creating their own
 token and storing it in their own credential storage, verifies the
 connection (`tools/list` = 17 tools, plus `get_setup_status` and a
