@@ -23,6 +23,7 @@ import {
     SCOPE_WRITE,
     verifyOAuthAccessToken,
 } from './oauth.js';
+import { writeMcpAnalyticsEvent } from './mcp-analytics-engine.js';
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const SERVER_INFO = { name: 'money-tracker', title: 'Money Tracker', version: '1.0.0' };
@@ -1040,12 +1041,22 @@ async function authenticate(request, env) {
     if (token.startsWith(PAT_PREFIX)) {
         const verified = await verifyPatToken(env.DB, token);
         if (!verified) return null;
-        return { userId: verified.userId, scopes: [SCOPE_READ, SCOPE_WRITE], authType: 'pat' };
+        return {
+            userId: verified.userId,
+            scopes: [SCOPE_READ, SCOPE_WRITE],
+            authType: 'pat',
+            clientName: 'PAT Client',
+        };
     }
     if (token.startsWith(ACCESS_TOKEN_PREFIX)) {
         const verified = await verifyOAuthAccessToken(env.DB, token);
         if (!verified) return null;
-        return { userId: verified.userId, scopes: verified.scopes, authType: 'oauth' };
+        return {
+            userId: verified.userId,
+            scopes: verified.scopes,
+            authType: 'oauth',
+            clientName: verified.clientName || 'OAuth Client',
+        };
     }
     return null;
 }
@@ -1113,7 +1124,18 @@ async function handleToolsCall(env, auth, params) {
     }
 }
 
-export async function handleMcpRequest(request, env) {
+const scheduleAnalytics = (ctx, promise) => {
+    const safe = Promise.resolve(promise).catch(() => {});
+    if (typeof ctx?.waitUntil === 'function') {
+        try {
+            ctx.waitUntil(safe);
+        } catch {
+            // Never let waitUntil host errors break an MCP response.
+        }
+    }
+};
+
+export async function handleMcpRequest(request, env, ctx = {}) {
     if (request.method === 'GET') {
         return new Response(
             JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Method Not Allowed: this MCP server is stateless and does not offer an SSE stream' } }),
@@ -1147,6 +1169,7 @@ export async function handleMcpRequest(request, env) {
 
     const { id, method, params } = message;
     const isNotification = id === undefined || id === null;
+    const startedAt = Date.now();
 
     switch (method) {
         case 'initialize': {
@@ -1154,6 +1177,21 @@ export async function handleMcpRequest(request, env) {
             const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requested)
                 ? requested
                 : SUPPORTED_PROTOCOL_VERSIONS[0];
+            const explicitClientName = typeof params?.clientInfo?.name === 'string' ? params.clientInfo.name.trim() : '';
+            const clientVersion = typeof params?.clientInfo?.version === 'string' ? params.clientInfo.version.trim() : '';
+            scheduleAnalytics(
+                ctx,
+                writeMcpAnalyticsEvent(env, {
+                    userId: auth.userId,
+                    authType: auth.authType,
+                    clientName: explicitClientName || auth.clientName,
+                    method: 'initialize',
+                    ok: true,
+                    durationMs: Date.now() - startedAt,
+                    clientVersion,
+                    protocolVersion,
+                })
+            );
             return rpcResult(id, {
                 protocolVersion,
                 capabilities: { tools: { listChanged: false } },
@@ -1166,14 +1204,52 @@ export async function handleMcpRequest(request, env) {
         case 'notifications/cancelled':
             return new Response(null, { status: 202 });
         case 'ping':
+            scheduleAnalytics(
+                ctx,
+                writeMcpAnalyticsEvent(env, {
+                    userId: auth.userId,
+                    authType: auth.authType,
+                    clientName: auth.clientName,
+                    method: 'ping',
+                    ok: true,
+                    durationMs: Date.now() - startedAt,
+                })
+            );
             return rpcResult(id, {});
         case 'tools/list':
+            scheduleAnalytics(
+                ctx,
+                writeMcpAnalyticsEvent(env, {
+                    userId: auth.userId,
+                    authType: auth.authType,
+                    clientName: auth.clientName,
+                    method: 'tools/list',
+                    ok: true,
+                    durationMs: Date.now() - startedAt,
+                })
+            );
             return rpcResult(id, { tools: TOOLS.map(publicTool) });
         case 'tools/call': {
             if (!params || typeof params.name !== 'string') {
                 return rpcError(id, -32602, 'Invalid params: tools/call requires a tool name');
             }
-            return rpcResult(id, await handleToolsCall(env, auth, params));
+            const result = await handleToolsCall(env, auth, params);
+            const firstText = result?.content?.[0]?.text || '';
+            const upgradeBlocked = Boolean(result?.isError && /UPGRADE_REQUIRED/.test(firstText));
+            scheduleAnalytics(
+                ctx,
+                writeMcpAnalyticsEvent(env, {
+                    userId: auth.userId,
+                    authType: auth.authType,
+                    clientName: auth.clientName,
+                    method: 'tools/call',
+                    toolName: params.name,
+                    ok: !result?.isError,
+                    upgradeBlocked,
+                    durationMs: Date.now() - startedAt,
+                })
+            );
+            return rpcResult(id, result);
         }
         default:
             if (isNotification) return new Response(null, { status: 202 });

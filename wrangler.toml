@@ -11,3 +11,8 @@ NODE_VERSION = "20"
 binding = "DB"
 database_name = "money-tracker-db"
 database_id = "86f68fb0-f289-4ad0-8264-dce8aae7491c"
+
+[[analytics_engine_datasets]]
+binding = "MCP_ANALYTICS"
+dataset = "money_tracker_mcp_usage"
+
