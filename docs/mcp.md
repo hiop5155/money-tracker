@@ -51,14 +51,16 @@ confirm/adjust rather than assuming they are missing:
 1. Confirm categories → `add_category` / `delete_category`
 2. Budgets — ask all three parts (the user may skip any, but each must be
    asked): monthly budget, yearly budget (show the pre-set default and ask
-   keep/change/skip; never leave it silently, especially after a monthly
-   change; yearly must be at least monthly × 12 — state that minimum and
-   offer monthly × 12 as the suggested default), and per-category monthly
-   limits for their main categories → one `set_budget` call with whatever
-   they chose. The server enforces yearly ≥ monthly × 12 on every budget
-   write (MCP and REST, including per-category limits; 0 means no limit).
+   keep/change/no limit — pass `0` for no limit so defaults are not left
+   silently, especially after a monthly change; when set, yearly must be at
+   least monthly × 12 — state that minimum and offer monthly × 12 as the
+   suggested default), and per-category monthly or yearly limits for their
+   main categories → one `set_budget` call with whatever they chose. The
+   server enforces yearly ≥ monthly × 12 on every budget write (MCP and REST,
+   including per-category limits; 0 means no limit).
 3. Ask about fixed recurring items (rent, subscriptions, salary); for each,
-   also ask the setting period — start date plus end date or duration
+   specify `type: "income"` for recurring income (defaults to `"expense"`),
+   and ask the setting period — start date plus end date or duration
    (`endDate` is required; convert durations like "12 months" to an
    `endDate` and confirm it; never silently default the period) →
    `add_recurring`
