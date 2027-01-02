@@ -10,6 +10,7 @@ import { onRequest as oauthOnRequest } from '../functions/oauth/[[route]].js';
 import { onRequest as apiOnRequest } from '../functions/api/[[route]].js';
 import { sha256Hex, __resetApiTokensSchemaFlagForTests, __resetUserSetupSchemaFlagForTests, ensureUserSetupSchema } from '../cf-api/middleware/auth.js';
 import { __resetOAuthSchemaFlagForTests } from '../cf-api/oauth.js';
+import { __resetMcpAnalyticsSchemaFlagForTests } from '../cf-api/mcp-analytics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const schemaSql = fs.readFileSync(path.resolve(__dirname, '../migrations/0001_initial_schema.sql'), 'utf8');
@@ -74,6 +75,7 @@ beforeEach(async () => {
     __resetApiTokensSchemaFlagForTests();
     __resetUserSetupSchemaFlagForTests();
     __resetOAuthSchemaFlagForTests();
+    __resetMcpAnalyticsSchemaFlagForTests();
     db = createMockD1();
     env = { DB: db, JWT_SECRET: TEST_JWT_SECRET, VITE_GOOGLE_CLIENT_ID: 'test-client-id' };
     db.sqlite.exec(`

@@ -9,6 +9,7 @@ import {
     ensureUserProStatus,
 } from '../middleware/auth.js';
 import { deleteOAuthDataForUser } from '../oauth.js';
+import { deleteMcpAnalyticsForUser } from '../mcp-analytics.js';
 
 export function registerAuthRoutes(app) {
 // ==========================================
@@ -70,6 +71,7 @@ app.on(['PUT', 'DELETE'], '/auth/delete', jwtAuth, async (c) => {
         const db = c.env.DB;
         await ensureApiTokensSchema(db);
         await deleteOAuthDataForUser(db, userId);
+        await deleteMcpAnalyticsForUser(db, userId);
 
         // Atomically delete all of the user's expenses, categories, budgets, recurring rules, API tokens, and the account itself
         await db.batch([
