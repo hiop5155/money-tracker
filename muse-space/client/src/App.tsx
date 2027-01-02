@@ -11,7 +11,7 @@ import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import museAvatar from "./assets/muse-avatar.jpg";
 import { LOCALE_OPTIONS, STRINGS, type Locale, type Strings } from "./i18n";
 
-// money-tracker 記帳 — the page a person sees.
+// Muse記帳 — the page a person sees.
 //
 // Everything technical lives outside this page: the machine-readable
 // connection spec is returned by the `getSetup` server action (and summarized
@@ -1623,7 +1623,7 @@ function SetupPage({
             rel="noreferrer"
             className="font-medium text-[var(--accent)] underline underline-offset-4"
           >
-            money-tracker.xyz
+            {t.siteLinkLabel}
           </a>
           {t.step1After}
         </Step>

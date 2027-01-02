@@ -15,8 +15,8 @@ const zh = {
   pages: { home: "首頁", examples: "範例", setup: "設定", safety: "安全與問題" },
   navAria: "頁面切換",
   languageAria: "語言",
-  copyCommand: "幫我連 money-tracker 記帳，照這個空間的規格設定就好。",
-  copyButton: "複製「幫我連 money-tracker 記帳」",
+  copyCommand: "幫我連 Muse記帳，照這個空間的規格設定就好。",
+  copyButton: "複製「幫我連 Muse記帳」",
   copiedPaste: "已複製，貼給你自己的 Muse 就好。",
   copyFailed: "複製失敗，請手動輸入這句話。",
   copiedExample: (example: string) => `已複製「${example}」`,
@@ -49,7 +49,7 @@ const zh = {
   budgetAria: (budget: string, used: string, pct: number, left: string) =>
     `本月預算 ${budget}，已用 ${used}（${pct}%），還剩 ${left}`,
   // home hero conversation
-  carouselAria: "money-tracker 使用範例：一段連續對話",
+  carouselAria: "Muse記帳使用範例：一段連續對話",
   listening: "聆聽中…",
   composerPlaceholder: "傳訊息給 Muse…",
   prevExample: "上一個範例",
@@ -142,6 +142,7 @@ const zh = {
   setupTitle: "三個步驟，Muse 會帶你完成",
   setupNote: "你只需要建立一把鑰匙、把它存好，剩下的設定 Muse 會照這個空間的規格自己完成。",
   step1Title: "到網站建立一把鑰匙",
+  siteLinkLabel: "Muse記帳網站",
   step1Before: "到 ",
   step1After:
     " 用你自己的帳號登入，進「設定」頁，在「API Token」區塊建立一把鑰匙（名稱例如 Muse）。鑰匙只會顯示一次，先不要關掉那個畫面。",
@@ -151,7 +152,7 @@ const zh = {
   step3Title: "跟 Muse 說「幫我連」",
   step3Body:
     "複製下面這句貼給你的 Muse，它會完成連接並先確認真的通了，之後你就可以直接說「記一筆午餐 120」。",
-  goCreateKey: "前往 money-tracker.xyz 建立鑰匙",
+  goCreateKey: "前往 Muse記帳網站建立鑰匙",
   setupLiveNote: "連接功能已開通，現在就可以連。你的 Muse 連好後會先確認真的通了，才會告訴你完成。",
   setupWizardNote: "第一次連，Muse 會帶你設定分類和預算，用講的就好。",
   // safety page
@@ -160,7 +161,7 @@ const zh = {
   safetyPoints: [
     "鑰匙只存在你自己的安全憑證空間。不要貼給別人、不要貼進聊天、不要存進任何空間。",
     "分享這個空間只是分享連接方法，不含任何人的帳號、鑰匙或帳本；每個人連自己的帳號、看自己的帳。",
-    "隨時可停：到 money-tracker.xyz 設定頁撤銷鑰匙（立即失效），並移除自己憑證空間裡的連接。",
+    "隨時可停：到 Muse記帳網站設定頁撤銷鑰匙（立即失效），並移除自己憑證空間裡的連接。",
   ],
   faqAria: "常見問題",
   faqTitle: "常見問題",
@@ -175,11 +176,11 @@ const zh = {
     },
     {
       q: "不想用了，怎麼停？",
-      a: "到 money-tracker.xyz 設定頁撤銷那把鑰匙（立即失效），再把你自己憑證空間裡的 money-tracker 連接移除就好。",
+      a: "到 Muse記帳網站設定頁撤銷那把鑰匙（立即失效），再把你自己憑證空間裡的 Muse記帳連接移除就好。",
     },
     {
       q: "除了 Muse，其他 AI 也能用嗎？",
-      a: "可以。money-tracker 也支援其他常見的 AI 工具連接，連的都是你自己的帳本；想用哪一個，跟你的 Muse 說，它會告訴你怎麼連。",
+      a: "可以。Muse記帳也支援其他常見的 AI 工具連接，連的都是你自己的帳本；想用哪一個，跟你的 Muse 說，它會告訴你怎麼連。",
     },
     {
       q: "記錯了怎麼辦？",
@@ -194,8 +195,8 @@ const en: Strings = {
   pages: { home: "Home", examples: "Examples", setup: "Setup", safety: "Safety & FAQ" },
   navAria: "Pages",
   languageAria: "Language",
-  copyCommand: "Connect money-tracker for me, following the setup spec in this Space.",
-  copyButton: "Copy “Connect money-tracker for me”",
+  copyCommand: "Connect Muse Ledger for me, following the setup spec in this Space.",
+  copyButton: "Copy “Connect Muse Ledger for me”",
   copiedPaste: "Copied — just paste it to your own Muse.",
   copyFailed: "Copy failed. Please type the sentence manually.",
   copiedExample: (example) => `Copied “${example}”`,
@@ -228,7 +229,7 @@ const en: Strings = {
   budgetLeftSuffix: " — you're spending less than in recent months.",
   budgetAria: (budget, used, pct, left) =>
     `This month's budget is ${budget}, ${used} used (${pct}%), ${left} left`,
-  carouselAria: "money-tracker examples: one continuous conversation",
+  carouselAria: "Muse Ledger examples: one continuous conversation",
   listening: "Listening…",
   composerPlaceholder: "Message Muse…",
   prevExample: "Previous example",
@@ -322,6 +323,7 @@ const en: Strings = {
   setupNote:
     "You only create a key and store it safely — Muse handles the rest of the setup from this Space's spec.",
   step1Title: "Create a key on the website",
+  siteLinkLabel: "the Muse Ledger website",
   step1Before: "Go to ",
   step1After:
     ", sign in with your own account, open Settings, and create a key in the “API Token” section (name it e.g. Muse). The key is shown only once, so keep that screen open.",
@@ -331,7 +333,7 @@ const en: Strings = {
   step3Title: "Tell Muse “connect it for me”",
   step3Body:
     "Copy the sentence below and paste it to your Muse. It will connect, verify it really works, and then you can simply say “Log lunch, 120”.",
-  goCreateKey: "Go to money-tracker.xyz to create a key",
+  goCreateKey: "Go to the Muse Ledger website to create a key",
   setupLiveNote:
     "Connections are live — you can connect now. Your Muse verifies the connection really works before telling you it's done.",
   setupWizardNote: "First time connecting, Muse walks you through categories and budget — just talk.",
@@ -340,7 +342,7 @@ const en: Strings = {
   safetyPoints: [
     "The key lives only in your own secure credential vault. Don't paste it to anyone, into chat, or into any Space.",
     "Sharing this Space only shares the connection method — no one's account, key, or ledger. Everyone connects their own account and sees only their own books.",
-    "Stop anytime: revoke the key in money-tracker.xyz Settings (it stops working immediately) and remove the connection from your vault.",
+    "Stop anytime: revoke the key in the Muse Ledger website Settings (it stops working immediately) and remove the connection from your vault.",
   ],
   faqAria: "Frequently asked questions",
   faqTitle: "Frequently asked questions",
@@ -355,11 +357,11 @@ const en: Strings = {
     },
     {
       q: "How do I stop using it?",
-      a: "Revoke the key in money-tracker.xyz Settings (it stops working immediately), then remove the money-tracker connection from your own vault.",
+      a: "Revoke the key in the Muse Ledger website Settings (it stops working immediately), then remove the Muse Ledger connection from your own vault.",
     },
     {
       q: "Can other AI tools use it, not just Muse?",
-      a: "Yes. money-tracker also supports other popular AI tools, all connected to your own ledger. Tell your Muse which one you'd like and it will explain how to connect.",
+      a: "Yes. Muse Ledger also supports other popular AI tools, all connected to your own ledger. Tell your Muse which one you'd like and it will explain how to connect.",
     },
     {
       q: "What if I log something wrong?",
@@ -372,8 +374,8 @@ const ja: Strings = {
   pages: { home: "ホーム", examples: "例", setup: "設定", safety: "安全性とFAQ" },
   navAria: "ページ切り替え",
   languageAria: "言語",
-  copyCommand: "このスペースの仕様どおりに、money-trackerを接続して。",
-  copyButton: "「money-trackerを接続して」をコピー",
+  copyCommand: "このスペースの仕様どおりに、Muse家計簿を接続して。",
+  copyButton: "「Muse家計簿を接続して」をコピー",
   copiedPaste: "コピーしました。自分のClaudeに貼るだけです。",
   copyFailed: "コピーに失敗しました。手動で入力してください。",
   copiedExample: (example) => `「${example}」をコピーしました`,
@@ -405,7 +407,7 @@ const ja: Strings = {
   budgetLeftSuffix: "。ここ数か月より節約できています。",
   budgetAria: (budget, used, pct, left) =>
     `今月の予算${budget}、使用済み${used}（${pct}%）、残り${left}`,
-  carouselAria: "money-trackerの使用例：ひと続きの会話",
+  carouselAria: "Muse家計簿の使用例：ひと続きの会話",
   listening: "聞き取り中…",
   composerPlaceholder: "Museにメッセージ…",
   prevExample: "前の例",
@@ -495,6 +497,7 @@ const ja: Strings = {
   setupTitle: "3ステップ、Museが案内します",
   setupNote: "あなたがするのは鍵を作って安全に保存することだけ。残りの設定はClaudeがこのスペースの仕様どおりに進めます。",
   step1Title: "サイトで鍵を作る",
+  siteLinkLabel: "Muse家計簿のサイト",
   step1Before: "",
   step1After:
     "に自分のアカウントでログインし、「設定」ページの「API Token」欄で鍵を作成してください（名前は例えばClaude）。鍵は一度しか表示されないので、その画面は閉じないでください。",
@@ -504,7 +507,7 @@ const ja: Strings = {
   step3Title: "Museに「接続して」と言う",
   step3Body:
     "下の文をコピーして自分のClaudeに貼ってください。接続して、本当に通っているか確認してくれます。あとは「ランチ120を記録して」と言うだけです。",
-  goCreateKey: "money-tracker.xyzで鍵を作る",
+  goCreateKey: "Muse家計簿のサイトで鍵を作る",
   setupLiveNote: "接続機能は公開済みで、今すぐ接続できます。Museは本当に接続できたか確認してから完了を伝えます。",
   setupWizardNote: "初めて接続するときは、Museがカテゴリと予算の設定を案内します。話すだけで大丈夫です。",
   safetyAria: "鍵の安全性",
@@ -512,7 +515,7 @@ const ja: Strings = {
   safetyPoints: [
     "鍵はあなた自身の安全な認証情報保管庫にだけ保存されます。誰かに貼ったり、チャットに貼ったり、スペースに保存したりしないでください。",
     "このスペースの共有は接続方法の共有だけです。誰のアカウント・鍵・家計簿も含まれません。各自が自分のアカウントを接続し、自分の家計簿だけを見ます。",
-    "いつでも停止できます：money-tracker.xyzの設定ページで鍵を取り消し（即時無効）、自分の保管庫から接続を削除してください。",
+    "いつでも停止できます：Muse家計簿のサイトの設定ページで鍵を取り消し（即時無効）、自分の保管庫から接続を削除してください。",
   ],
   faqAria: "よくある質問",
   faqTitle: "よくある質問",
@@ -527,11 +530,11 @@ const ja: Strings = {
     },
     {
       q: "使わなくなったら、どう止めますか？",
-      a: "money-tracker.xyzの設定ページで鍵を取り消し（即時無効）、自分の保管庫からmoney-trackerの接続を削除してください。",
+      a: "Muse家計簿のサイトの設定ページで鍵を取り消し（即時無効）、自分の保管庫からMuse家計簿の接続を削除してください。",
     },
     {
       q: "Muse以外のAIでも使えますか？",
-      a: "使えます。money-trackerは他の一般的なAIツールからの接続にも対応していて、どれもあなた自身の家計簿につながります。使いたいものを自分のClaudeに言えば、接続方法を教えてくれます。",
+      a: "使えます。Muse家計簿は他の一般的なAIツールからの接続にも対応していて、どれもあなた自身の家計簿につながります。使いたいものを自分のClaudeに言えば、接続方法を教えてくれます。",
     },
     {
       q: "記録を間違えたらどうしますか？",
@@ -544,8 +547,8 @@ const ko: Strings = {
   pages: { home: "홈", examples: "예시", setup: "설정", safety: "보안과 질문" },
   navAria: "페이지 전환",
   languageAria: "언어",
-  copyCommand: "이 공간의 규격대로 money-tracker를 연결해줘.",
-  copyButton: "“money-tracker 연결해줘” 복사",
+  copyCommand: "이 공간의 규격대로 Muse 가계부를 연결해줘.",
+  copyButton: "“Muse 가계부 연결해줘” 복사",
   copiedPaste: "복사했어요. 내 Muse에 붙여넣기만 하면 돼요.",
   copyFailed: "복사에 실패했어요. 직접 입력해 주세요.",
   copiedExample: (example) => `“${example}” 복사했어요`,
@@ -577,7 +580,7 @@ const ko: Strings = {
   budgetLeftSuffix: ", 최근 몇 달보다 아껴 쓰고 있어요.",
   budgetAria: (budget, used, pct, left) =>
     `이번 달 예산 ${budget}, 사용 ${used}(${pct}%), 남은 금액 ${left}`,
-  carouselAria: "money-tracker 사용 예시: 이어지는 하나의 대화",
+  carouselAria: "Muse 가계부 사용 예시: 이어지는 하나의 대화",
   listening: "듣는 중…",
   composerPlaceholder: "Muse에게 메시지…",
   prevExample: "이전 예시",
@@ -667,6 +670,7 @@ const ko: Strings = {
   setupTitle: "세 단계면 돼요, Muse가 안내해줘요",
   setupNote: "키는 만들고 안전하게 저장하기만 하면 돼요. 나머지 설정은 Muse가 이 공간의 규격대로 진행해요.",
   step1Title: "사이트에서 키 만들기",
+  siteLinkLabel: "Muse 가계부 사이트",
   step1Before: "",
   step1After:
     "에 내 계정으로 로그인하고, 설정 페이지의 “API Token” 영역에서 키를 만드세요(이름은 예를 들어 Muse). 키는 한 번만 표시되니 그 화면을 닫지 마세요.",
@@ -676,7 +680,7 @@ const ko: Strings = {
   step3Title: "Muse에게 “연결해줘”라고 말하기",
   step3Body:
     "아래 문장을 복사해 내 Muse에 붙여넣으세요. 연결하고 실제로 되는지 확인까지 해줘요. 그다음부터는 “점심 120 기록해줘”라고 말하면 돼요.",
-  goCreateKey: "money-tracker.xyz에서 키 만들기",
+  goCreateKey: "Muse 가계부 사이트에서 키 만들기",
   setupLiveNote: "연결 기능이 열려 있어 지금 바로 연결할 수 있어요. Muse는 실제로 연결됐는지 확인한 뒤 완료를 알려줘요.",
   setupWizardNote: "처음 연결하면 Muse가 분류와 예산 설정을 안내해줘요. 말로만 하면 돼요.",
   safetyAria: "키 보안 안내",
@@ -684,7 +688,7 @@ const ko: Strings = {
   safetyPoints: [
     "키는 내 보안 자격 증명 보관함에에만 저장돼요. 남에게 붙여넣거나, 채팅에 붙여넣거나, 어떤 공간에도 저장하지 마세요.",
     "이 공간을 공유하는 건 연결 방법만 공유하는 거예요. 누구의 계정·키·가계부도 포함되지 않아요. 각자 자기 계정을 연결하고 자기 가계부만 봐요.",
-    "언제든 중단할 수 있어요: money-tracker.xyz 설정 페이지에서 키를 취소하고(즉시 무효) 내 보관함에서 연결을 제거하세요.",
+    "언제든 중단할 수 있어요: Muse 가계부 사이트 설정 페이지에서 키를 취소하고(즉시 무효) 내 보관함에서 연결을 제거하세요.",
   ],
   faqAria: "자주 묻는 질문",
   faqTitle: "자주 묻는 질문",
@@ -699,11 +703,11 @@ const ko: Strings = {
     },
     {
       q: "그만 쓰고 싶으면 어떻게 중단하나요?",
-      a: "money-tracker.xyz 설정 페이지에서 키를 취소하고(즉시 무효), 내 보관함에서 money-tracker 연결을 제거하면 돼요.",
+      a: "Muse 가계부 사이트 설정 페이지에서 키를 취소하고(즉시 무효), 내 보관함에서 Muse 가계부 연결을 제거하면 돼요.",
     },
     {
       q: "Muse 말고 다른 AI도 쓸 수 있나요?",
-      a: "네. money-tracker는 다른 일반적인 AI 도구 연결도 지원하고, 모두 내 가계부에 연결돼요. 쓰고 싶은 걸 내 Muse에게 말하면 연결 방법을 알려줘요.",
+      a: "네. Muse 가계부는 다른 일반적인 AI 도구 연결도 지원하고, 모두 내 가계부에 연결돼요. 쓰고 싶은 걸 내 Muse에게 말하면 연결 방법을 알려줘요.",
     },
     {
       q: "잘못 기록하면 어떻게 하나요?",
