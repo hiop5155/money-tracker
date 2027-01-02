@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { sign } from 'hono/jwt';
 import { onRequest } from '../functions/api/[[route]].js';
+import { __resetApiTokensSchemaFlagForTests, __resetUserSetupSchemaFlagForTests } from '../cf-api/middleware/auth.js';
+import { __resetOAuthSchemaFlagForTests } from '../cf-api/oauth.js';
+import { __resetMcpAnalyticsSchemaFlagForTests } from '../cf-api/mcp-analytics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const schemaSql = fs.readFileSync(
@@ -127,6 +130,10 @@ describe('Cloudflare Functions API (functions/api/[[route]].js)', () => {
     let bobJwt;
 
     beforeEach(async () => {
+        __resetApiTokensSchemaFlagForTests();
+        __resetUserSetupSchemaFlagForTests();
+        __resetOAuthSchemaFlagForTests();
+        __resetMcpAnalyticsSchemaFlagForTests();
         db = createMockD1();
         seedUser(db, { id: 'user-alice', email: 'alice@example.com', name: 'Alice' });
         seedUser(db, { id: 'user-bob', email: 'bob@example.com', name: 'Bob' });

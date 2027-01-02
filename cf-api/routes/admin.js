@@ -15,8 +15,8 @@ export function registerAdminRoutes(app) {
             const days = daysParam !== undefined ? Number(daysParam) : 30;
             const stats = await getMcpStats(c.env.DB, { days });
             return c.json({ ...stats, code: 'MCP_STATS_OK' });
-        } catch (err) {
-            return c.json({ error: 'Failed to load MCP stats: ' + err.message, code: 'MCP_STATS_FAILED' }, 500);
+        } catch {
+            return c.json({ error: 'Failed to load MCP stats', code: 'MCP_STATS_FAILED' }, 500);
         }
     });
 }

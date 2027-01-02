@@ -1046,7 +1046,7 @@ async function authenticate(request, env) {
             scopes: [SCOPE_READ, SCOPE_WRITE],
             authType: 'pat',
             credentialId: verified.tokenId,
-            fallbackClientName: verified.tokenName || 'PAT Client',
+            fallbackClientName: 'PAT Client',
         };
     }
     if (token.startsWith(ACCESS_TOKEN_PREFIX)) {
@@ -1127,10 +1127,13 @@ async function handleToolsCall(env, auth, params) {
 }
 
 const scheduleAnalytics = (ctx, promise) => {
+    const safe = Promise.resolve(promise).catch(() => {});
     if (typeof ctx?.waitUntil === 'function') {
-        ctx.waitUntil(promise);
-    } else {
-        promise.catch(() => {});
+        try {
+            ctx.waitUntil(safe);
+        } catch {
+            // Never let waitUntil host errors break an MCP response.
+        }
     }
 };
 
